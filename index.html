@@ -3,2385 +3,304 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#1b1208">
 <title>暴走植物园 · 无限钻石版</title>
 <style>
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;user-select:none}
-  html,body{height:100%;overflow:hidden;background:#120c06;color:#f7efdf;
-    font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif}
-  #app{position:fixed;inset:0;display:flex;justify-content:center;overflow:hidden;background:#120c06}
-  .wrap{width:100%;max-width:560px;min-width:0;height:100%;position:relative;overflow:hidden;
-        background:radial-gradient(120% 60% at 50% 0%,#3b2b16 0%,#1d1409 46%,#0e0904 100%)}
-
-  /* ===== 木质 UI 通用 ===== */
-  .wood{background:linear-gradient(180deg,#7a5732,#4d3418);border:2px solid #2f1f0d;
-        box-shadow:0 3px 0 #241608,inset 0 2px 0 rgba(255,220,150,.22)}
-  .gold{background:linear-gradient(180deg,#ffd76a,#e09a1e);color:#3a2100;border:2px solid #8a5a10;
-        box-shadow:0 3px 0 #6b4208,inset 0 2px 0 rgba(255,255,255,.45)}
-  .green{background:linear-gradient(180deg,#a6e83f,#4f9c14);color:#16240a;border:2px solid #2f5c08;
-         box-shadow:0 3px 0 #24470a,inset 0 2px 0 rgba(255,255,255,.4)}
-  .btn{border-radius:12px;font-weight:900;cursor:pointer;text-align:center;
-       display:flex;align-items:center;justify-content:center;gap:4px}
-  .btn:active{transform:translateY(2px);box-shadow:none}
-
-  /* ===== 顶部资源条 ===== */
-  #res{position:absolute;left:0;right:0;top:0;z-index:40;display:flex;align-items:center;gap:6px;
-       padding:8px 10px;pointer-events:none}
-  .chip{display:flex;align-items:center;gap:5px;padding:3px 8px 3px 4px;border-radius:999px;
-        background:rgba(18,10,4,.86);border:1.5px solid rgba(255,205,110,.4);
-        box-shadow:0 2px 0 rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);
-        font-size:12px;font-weight:900;white-space:nowrap;flex:0 0 auto;pointer-events:auto}
-  .chip .ic{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-            font-size:12px;box-shadow:inset 0 1px 2px rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.5)}
-  .chip .ic.gem{background:radial-gradient(circle at 35% 30%,#a8ffe0,#22c98a 60%,#0d8a56)}
-  .chip .ic.coin{background:radial-gradient(circle at 35% 30%,#ffe896,#f0b32a 60%,#a8760a)}
-  .chip .ic.key{background:radial-gradient(circle at 35% 30%,#ffe0a0,#e08a2a 60%,#8a4a08)}
-  .chip .ic.heart{background:radial-gradient(circle at 35% 30%,#ffb0b8,#e8425a 60%,#8a1230)}
-  .chip b{color:#ffe07a}
-  .chip .plus{width:15px;height:15px;border-radius:50%;background:linear-gradient(180deg,#8ce03a,#3f8a10);
-              color:#fff;font-size:12px;line-height:15px;text-align:center;margin-left:1px;
-              border:1px solid #2d6a08;font-weight:900}
-
-  /* ===== 页面容器 ===== */
-  .page{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;
-        padding-top:44px;padding-bottom:74px;overflow:hidden}
-  .page.hide{display:none}
-
-  /* ===== 底部导航 ===== */
-  #nav{position:absolute;left:0;right:0;bottom:0;z-index:50;height:72px;
-       display:grid;grid-template-columns:repeat(5,1fr);gap:2px;align-items:end;
-       padding:0 6px calc(6px + env(safe-area-inset-bottom));
-       background:linear-gradient(180deg,rgba(20,12,5,.0),rgba(16,9,3,.97) 42%);
-       border-top:2px solid rgba(255,200,110,.18)}
-  .nv{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:1px;
-      cursor:pointer;padding-bottom:2px;position:relative}
-  .nv .ico{font-size:24px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6));transition:transform .1s}
-  .nv .lb{font-size:9.5px;font-weight:900;color:#c9b48e;letter-spacing:.5px}
-  .nv.on .lb{color:#ffd76a}
-  .nv.on .ico{transform:translateY(-3px) scale(1.16)}
-  .nv.on::after{content:"";position:absolute;bottom:-2px;width:34px;height:3px;border-radius:2px;
-                background:linear-gradient(90deg,transparent,#ffd76a,transparent)}
-  .nv .dot{position:absolute;top:-1px;right:12px;width:8px;height:8px;border-radius:50%;
-           background:#ff4d4d;border:1.5px solid #2a1a08;display:none}
-  .nv .dot.show{display:block}
-
-  /* ===== 战斗页 ===== */
-  #battle{padding-top:0;padding-bottom:0;background:#120c06}
-  #cv{position:absolute;left:0;top:0;display:block;touch-action:none;max-width:100%;max-height:100%}
-
-  #bTop{position:absolute;left:0;right:0;top:0;z-index:20;padding:8px 10px 0;pointer-events:none}
-  #bTop .row{display:flex;align-items:center;gap:6px;min-width:0}
-  .ibtn{pointer-events:auto;width:34px;height:34px;border-radius:10px;font-size:15px;font-weight:900;
-        display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;
-        background:linear-gradient(180deg,#6b4a24,#3a2410);color:#ffe6a8;border:1.5px solid #2a1a08;
-        box-shadow:0 2px 0 rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,150,.3)}
-  #stageTag{flex:0 0 auto;padding:4px 11px;border-radius:9px;font-size:12px;font-weight:900;
-            color:#fff3d6;letter-spacing:1px;white-space:nowrap;
-            background:linear-gradient(180deg,#8a6a44,#5a3f22);border:2px solid #33200c;
-            box-shadow:0 2px 0 rgba(0,0,0,.5),inset 0 1px 0 rgba(255,230,170,.3)}
-  #progWrap{position:relative;flex:1 1 auto;min-width:0;height:18px;border-radius:999px;
-            background:rgba(8,4,2,.9);border:2px solid #4a3218;overflow:hidden;
-            box-shadow:inset 0 2px 6px rgba(0,0,0,.75)}
-  #prog{position:absolute;left:0;top:0;bottom:0;width:0;
-        background:linear-gradient(90deg,#8fd6ff,#3f9ee0);transition:width .25s}
-  #progTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-           font-size:10.5px;font-weight:900;text-shadow:0 1px 3px #000}
-  #bRes{display:flex;align-items:center;gap:4px;margin-top:4px}
-
-  #side{position:absolute;left:6px;z-index:20;display:flex;flex-direction:column;gap:7px;
-        bottom:calc(250px + env(safe-area-inset-bottom))}
-  .sbtn{width:46px;padding:5px 1px;border-radius:11px;font-size:8.5px;font-weight:900;line-height:1.2;
-        text-align:center;cursor:pointer;color:#ffe6a8;
-        background:linear-gradient(180deg,#5c4022,#33200e);border:1.5px solid #2a1a08;
-        box-shadow:0 2px 0 rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,150,.25)}
-  .sbtn:active{transform:translateY(1px)}
-  .sbtn .big{display:block;font-size:13px;margin-bottom:1px}
-  .sbtn.on{background:linear-gradient(180deg,#c08a2a,#7a4f0e);border-color:#ffd24d;color:#fff8dc}
-
-  #bBottom{position:absolute;left:0;right:0;z-index:22;padding:0 12px;pointer-events:none;
-           bottom:calc(228px + env(safe-area-inset-bottom))}
-  #bBottom .row{display:flex;align-items:center;gap:7px}
-  #expWrap{flex:1 1 auto;height:12px;border-radius:999px;background:rgba(8,4,2,.9);
-           border:2px solid #4a3218;position:relative;overflow:hidden}
-  #expBar{position:absolute;left:0;top:0;bottom:0;width:0;
-          background:linear-gradient(90deg,#c9ff5a,#5ec22a);transition:width .2s}
-  #expTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-          font-size:9px;font-weight:900;text-shadow:0 1px 2px #000}
-
-  /* 底部植物卡槽 */
-  #dock{position:absolute;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));z-index:30;
-        padding:6px 8px 7px;
-        background:linear-gradient(180deg,rgba(14,8,3,0) 0%,rgba(14,8,3,.9) 24%,rgba(10,6,2,.99) 100%);
-        border-top:1.5px solid rgba(255,205,110,.16)}
-  #dockHint{display:flex;align-items:center;gap:6px;padding:0 3px 5px;font-size:10px;font-weight:900}
-  #dockTip{flex:1 1 auto;min-width:0;color:#b79a6c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #dockTip.act{color:#a6e83f}
-  #dockSun{flex:0 0 auto;color:#ffd24d;background:rgba(255,200,60,.14);
-           border:1px solid rgba(255,200,60,.34);border-radius:999px;padding:2px 9px}
-  #dockCancel{flex:0 0 auto;color:#ffc7c7;background:rgba(255,80,80,.16);
-              border:1px solid rgba(255,120,120,.45);border-radius:999px;padding:2px 9px;cursor:pointer}
-  #dockList{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
-  .pc{position:relative;border-radius:10px;overflow:hidden;cursor:pointer;padding:4px 1px 3px;text-align:center;
-      background:linear-gradient(180deg,#5b3f22,#2a1a0c);border:1.5px solid rgba(255,215,120,.28);
-      box-shadow:0 2px 0 rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.1);
-      transition:transform .08s,border-color .12s}
-  .pc:active{transform:scale(.95)}
-  .pc.sel{border-color:#a6e83f;background:linear-gradient(180deg,#4f7a24,#22400f);
-          box-shadow:0 0 0 2px rgba(166,232,63,.5) inset,0 0 15px rgba(166,232,63,.55)}
-  .pc.poor{filter:grayscale(.72) brightness(.6)}
-  .pc .e{font-size:18px;line-height:1.05;display:block}
-  .pc .n{font-size:7px;color:#f0e2c8;margin-top:0;white-space:nowrap;overflow:hidden}
-  .pc .c{font-size:8px;font-weight:900;color:#ffd24d;line-height:1.1}
-  .pc .s{position:absolute;top:1px;left:3px;font-size:7px;color:#ffd24d;font-weight:900}
-  .pc .cdbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.55)}
-  .pc .cdfill{height:100%;width:0;background:linear-gradient(90deg,#7fe3ff,#4aa8e8)}
-  .pc .cdtxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-             font-size:13px;font-weight:900;color:#fff;text-shadow:0 2px 3px #000;background:rgba(0,0,0,.5)}
-
-  /* ===== 植物图鉴页 ===== */
-  #dex{background:radial-gradient(120% 55% at 50% 0%,#4a6b2a 0%,#2c4a1c 40%,#1a2410 100%)}
-  #dexHead{padding:4px 14px 8px;text-align:center}
-  #dexHead .t{font-size:19px;font-weight:900;color:#ffe9a8;letter-spacing:3px;
-              text-shadow:0 2px 0 rgba(0,0,0,.6)}
-  #dexHead .s{font-size:10.5px;color:#bcd39a;margin-top:3px}
-  #dexScroll{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 10px 12px}
-  .shelf{position:relative;margin-bottom:16px;padding:10px 8px 30px;
-         background:linear-gradient(180deg,#8a5f33,#6b4620 60%,#4d3016);
-         border:2.5px solid #2f1f0d;border-radius:12px;
-         box-shadow:0 5px 0 #1e1206,inset 0 2px 0 rgba(255,220,150,.24)}
-  .shelf::after{content:"";position:absolute;left:6px;right:6px;bottom:8px;height:12px;border-radius:6px;
-                background:linear-gradient(180deg,#a5754a,#5a3a1a);box-shadow:0 2px 0 #2a1a08}
-  .shelfRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-  .pcell{display:flex;flex-direction:column;align-items:center;cursor:pointer;position:relative}
-  .pot{position:relative;width:74px;height:66px;display:flex;align-items:flex-end;justify-content:center}
-  .pot .art{font-size:34px;line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));
-            margin-bottom:16px;transition:transform .12s;position:relative;z-index:2}
-  .pcell:active .art{transform:scale(1.08)}
-  .pot .dish{position:absolute;bottom:2px;width:62px;height:24px;border-radius:50%;
-             background:linear-gradient(180deg,#b58a5e,#7a5432);border:2px solid #3f2812;
-             box-shadow:inset 0 3px 3px rgba(255,255,255,.16),0 3px 4px rgba(0,0,0,.4)}
-  .pot .dish::after{content:"";position:absolute;left:8px;right:8px;top:2px;height:9px;border-radius:50%;
-                    background:#4a2f16;box-shadow:inset 0 2px 3px rgba(0,0,0,.6)}
-  .plabel{display:flex;align-items:center;gap:4px;margin-top:2px;padding:2px 7px 2px 3px;border-radius:999px;
-          background:linear-gradient(180deg,#6b4a24,#3a2410);border:1.5px solid #2a1a08;
-          box-shadow:0 2px 0 rgba(0,0,0,.45);max-width:100%}
-  .plabel .lv{width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-              font-size:9px;font-weight:900;color:#3a2408;
-              background:radial-gradient(circle at 35% 30%,#ffe9a0,#e0a62a 65%,#a8760a);
-              border:1px solid #7a4f0e;flex:0 0 auto}
-  .plabel .nm{font-size:9.5px;font-weight:900;color:#fff3d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .pcell.locked .art{filter:grayscale(1) brightness(.42) blur(.4px)}
-  .pcell.locked .plabel{background:linear-gradient(180deg,#3a3a3a,#1e1e1e)}
-
-  /* ===== 宝箱页 ===== */
-  #shop{background:radial-gradient(120% 60% at 50% 0%,#2a4d5c 0%,#16303c 45%,#0c1418 100%)}
-  #shopScroll{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 10px 16px}
-  .chest{position:relative;border-radius:16px;padding:12px;margin-bottom:14px;overflow:hidden;
-         border:2.5px solid #2a1a08;box-shadow:0 5px 0 rgba(0,0,0,.5)}
-  .chest.normal{background:linear-gradient(160deg,#5fa8d8,#2f6f9e 45%,#1d4a6b)}
-  .chest.epic{background:linear-gradient(160deg,#e07a3a,#b8501c 45%,#7a2f0c)}
-  .chest .ttl{font-size:22px;font-weight:900;color:#fff;letter-spacing:3px;
-              text-shadow:0 3px 0 rgba(0,0,0,.45),0 0 12px rgba(255,220,120,.5)}
-  .chest .stage{position:relative;height:132px;display:flex;align-items:center;justify-content:center;margin:6px 0}
-  .chest .mob{font-size:82px;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
-  .orb{position:absolute;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;
-       justify-content:center;font-size:20px;font-weight:900;color:#fff;
-       border:2.5px solid rgba(255,255,255,.75);
-       box-shadow:0 3px 6px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.5)}
-  .orb.gold{background:radial-gradient(circle at 35% 30%,#fff0a8,#f0b32a 60%,#a8760a)}
-  .orb.purple{background:radial-gradient(circle at 35% 30%,#e6b8ff,#a855f0 60%,#6a1fa8)}
-  .orb.blue{background:radial-gradient(circle at 35% 30%,#b8e6ff,#3f9ee0 60%,#1a5a8a)}
-  .chest .pitybar{position:relative;height:20px;border-radius:999px;background:rgba(8,4,2,.75);
-                  border:2px solid rgba(255,255,255,.28);overflow:hidden;margin:4px 0 10px}
-  .chest .pityfill{position:absolute;left:0;top:0;bottom:0;width:0;
-                   background:linear-gradient(90deg,#ffd76a,#ff9a2b);transition:width .3s}
-  .chest .pitytxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-                  font-size:10.5px;font-weight:900;text-shadow:0 1px 3px #000}
-  .chest .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-  .chest .acts .btn{height:40px;font-size:12px;border-radius:11px;flex-direction:column;line-height:1.15;padding:0}
-  .chest .acts .btn .sm{font-size:9px;opacity:.85;font-weight:800}
-
-  /* ===== 角色页 ===== */
-  #role{background:radial-gradient(120% 60% at 50% 0%,#6b5a3a 0%,#3d3020 45%,#1a1408 100%)}
-  #roleScroll{flex:1 1 auto;overflow-y:auto;padding:6px 12px 16px}
-  .heroCard{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;
-            background:linear-gradient(180deg,rgba(90,70,40,.96),rgba(40,30,18,.98));
-            border:2.5px solid #2a1a08;box-shadow:0 5px 0 rgba(0,0,0,.5);margin-bottom:12px}
-  .heroArt{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-           font-size:44px;background:radial-gradient(circle at 40% 30%,#8ad86a,#3f8a24 60%,#1e4a10);
-           border:3px solid #2a1a08;box-shadow:inset 0 3px 6px rgba(255,255,255,.3)}
-  .heroInfo{flex:1 1 auto;min-width:0}
-  .heroInfo .nm{font-size:15px;font-weight:900;color:#ffe9a8}
-  .heroInfo .lv{font-size:11px;color:#c9b48e;margin-top:2px}
-  .heroInfo .bar{height:9px;border-radius:999px;background:rgba(0,0,0,.55);margin-top:6px;overflow:hidden;
-                 border:1px solid rgba(255,220,140,.3)}
-  .heroInfo .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9ff5a,#5ec22a)}
-  .statGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .stat{padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.07);
-        border:1.5px solid rgba(255,214,120,.2)}
-  .stat .k{font-size:10px;color:#c9b48e}
-  .stat .v{font-size:16px;font-weight:900;color:#ffe07a;margin-top:2px}
-  .secT{font-size:13px;font-weight:900;color:#ffe9a8;margin:14px 0 8px;letter-spacing:2px}
-
-  /* ===== 遮罩层 ===== */
-  .modal{position:absolute;inset:0;z-index:70;display:flex;flex-direction:column;padding:16px;
-         background:radial-gradient(120% 80% at 50% 0%,rgba(50,34,16,.98),rgba(8,4,2,.995));
-         backdrop-filter:blur(8px);overflow-y:auto}
-  .modal.hide{display:none}
-  .mTitle{font-size:26px;font-weight:900;text-align:center;letter-spacing:3px;
-          background:linear-gradient(180deg,#fff6c8,#ffcf3a 45%,#e8842a);
-          -webkit-background-clip:text;background-clip:text;color:transparent;
-          filter:drop-shadow(0 3px 0 rgba(0,0,0,.55))}
-  .mSub{text-align:center;font-size:12px;color:#c9b48e;margin-top:6px;line-height:1.7}
-  .mScroll{flex:1 1 auto;overflow-y:auto;margin:10px 0;min-height:0}
-
-  /* 三选一卡片 */
-  #cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 10px;width:100%}
-  .ability{min-width:0;border-radius:14px;overflow:hidden;background:#f7f1e3;border:2.5px solid #3a2a18;
-           cursor:pointer;position:relative;display:flex;flex-direction:column;
-           box-shadow:0 4px 0 rgba(0,0,0,.5)}
-  .ability:active{transform:translateY(2px)}
-  .ability .head{background:linear-gradient(180deg,#8a7a66,#5f5245);color:#fff;font-weight:900;
-                 font-size:11.5px;text-align:center;padding:7px 1px;white-space:nowrap;
-                 overflow:hidden;text-overflow:ellipsis}
-  .ability .tag{position:absolute;left:4px;top:-2px;background:#54c93a;color:#fff;font-size:9px;
-                font-weight:900;padding:1px 7px;border-radius:999px;border:1.5px solid #3d9c28;z-index:2}
-  .ability .air{position:absolute;left:4px;top:24px;background:#4f9bdc;color:#fff;font-size:8px;
-                font-weight:900;padding:1px 6px;border-radius:6px;z-index:2}
-  .ability .art{height:78px;display:flex;align-items:center;justify-content:center;font-size:40px;background:#fdfaf2}
-  .ability .desc{padding:7px 5px;font-size:9.5px;line-height:1.45;color:#5a4a38;text-align:center;flex:1 1 auto}
-  #refreshRow{display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;color:#c9b48e}
-
-  /* 抽卡结果 */
-  #resGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
-  .rItem{border-radius:12px;padding:8px 4px;text-align:center;position:relative;
-         background:linear-gradient(180deg,rgba(90,70,40,.95),rgba(36,26,14,.98));
-         border:2px solid #3a2a18;box-shadow:0 3px 0 rgba(0,0,0,.5)}
-  .rItem.epic{border-color:#c07af0;background:linear-gradient(180deg,rgba(120,60,160,.95),rgba(48,20,70,.98));
-              box-shadow:0 3px 0 rgba(0,0,0,.5),0 0 16px rgba(180,120,255,.5)}
-  .rItem .e{font-size:28px;line-height:1.1}
-  .rItem .n{font-size:9.5px;font-weight:900;color:#f0e2c8;margin-top:2px}
-  .rItem .t{font-size:8.5px;color:#ffd24d}
-
-  .toast{position:absolute;left:50%;top:82px;transform:translate(-50%,-8px);z-index:99;pointer-events:none;
-         background:rgba(8,4,2,.9);border:1.5px solid rgba(255,210,90,.45);border-radius:12px;
-         padding:9px 15px;font-size:12.5px;font-weight:900;opacity:0;transition:.22s;
-         max-width:88%;text-align:center;color:#ffe9a8}
-  .toast.show{opacity:1;transform:translate(-50%,0)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;user-select:none}
+html,body{height:100%;overflow:hidden;background:#0e0904;color:#f6efdf;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+#app{position:fixed;inset:0;display:flex;justify-content:center;overflow:hidden}
+.wrap{width:100%;max-width:560px;min-width:0;height:100%;position:relative;overflow:hidden;background:radial-gradient(120% 70% at 50% 0%,#3b2b16 0%,#1d1409 46%,#0a0603 100%)}
+.page{position:absolute;inset:0;display:none;flex-direction:column;padding-bottom:64px;overflow:hidden}
+.page.on{display:flex}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
+.title{font-size:30px;font-weight:900;text-align:center;color:#ffe9a8;letter-spacing:3px;text-shadow:0 3px 0 rgba(0,0,0,.55)}
+.sub{text-align:center;font-size:12px;color:#c9b48e;margin-top:6px;line-height:1.7}
+.btn{border:2px solid #8a5a10;border-radius:14px;padding:12px 18px;font-weight:900;cursor:pointer;background:linear-gradient(180deg,#ffd76a,#e09a1e);color:#3a2100;box-shadow:0 4px 0 #6b4208;text-align:center}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #6b4208}
+.btn.green{background:linear-gradient(180deg,#a6e83f,#4f9c14);border-color:#2f5c08;color:#16240a;box-shadow:0 4px 0 #24470a}
+.btn.purple{background:linear-gradient(180deg,#c88aff,#8a3ae0);border-color:#5a1a9a;color:#fff;box-shadow:0 4px 0 #3a0a6a}
+.btn.wood{background:linear-gradient(180deg,#7a5732,#4d3418);border-color:#2f1f0d;color:#ffe9a8;box-shadow:0 4px 0 #241608}
+.secT{font-size:15px;font-weight:900;color:#ffe9a8;margin:16px 14px 8px;letter-spacing:3px;border-left:4px solid #ffd24d;padding-left:10px}
+.row{display:flex;align-items:center;gap:8px}
+.chip{display:flex;align-items:center;gap:5px;background:rgba(18,10,4,.85);border:1px solid rgba(255,205,110,.4);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;white-space:nowrap}
+.chip b{color:#ffd24d}
+#res{position:absolute;left:0;right:0;top:0;z-index:40;display:flex;gap:6px;padding:8px 10px;pointer-events:none}
+#nav{position:absolute;left:0;right:0;bottom:0;z-index:50;height:64px;display:flex;background:linear-gradient(180deg,rgba(20,12,5,0),rgba(16,9,3,.98) 42%);border-top:1px solid rgba(255,200,110,.18)}
+.nv{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;gap:2px}
+.nv .ic{font-size:24px;line-height:1;transition:transform .12s}
+.nv .lb{font-size:10px;font-weight:900;color:#c9b48e}
+.nv.on .lb{color:#ffd76a}.nv.on .ic{transform:translateY(-3px) scale(1.14)}
+/* 大厅 */
+#lobby .hero{padding:44px 16px 14px;text-align:center}
+#lobby .heroTitle{font-size:38px;font-weight:900;letter-spacing:6px;color:#ffd75e;text-shadow:0 4px 0 rgba(0,0,0,.55),0 0 28px rgba(255,200,80,.4)}
+#lobby .heroSub{font-size:12px;color:#c9b48e;margin-top:6px}
+.badges{display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.heroCard{margin:8px 14px;padding:12px 16px;border-radius:18px;display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,rgba(90,70,40,.96),rgba(40,30,18,.98));border:2px solid #2a1a08;box-shadow:0 4px 0 rgba(0,0,0,.5);cursor:pointer}
+.heroArt{width:56px;height:56px;line-height:56px;text-align:center;border-radius:50%;font-size:30px;background:radial-gradient(circle at 40% 30%,#8ad86a,#3f8a24 60%,#1e4a10);border:2px solid #2a1a08}
+.heroInfo{flex:1;min-width:0}.heroInfo .nm{font-size:16px;font-weight:900;color:#ffe9a8}.heroInfo .pw{font-size:12px;color:#c9b48e;margin-top:3px}
+.bar{height:8px;border-radius:999px;background:rgba(0,0,0,.55);margin-top:6px;overflow:hidden;border:1px solid rgba(255,220,140,.3)}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9ff5a,#5ec22a)}
+.modeRow{display:flex;gap:8px;margin:6px 14px}
+.modeCard{flex:1;padding:14px 6px;border-radius:16px;text-align:center;cursor:pointer;background:linear-gradient(180deg,rgba(70,54,32,.95),rgba(32,24,14,.98));border:2px solid rgba(255,214,120,.25);box-shadow:0 4px 0 rgba(0,0,0,.45)}
+.modeCard .mi{font-size:28px}.modeCard .mn{font-size:15px;font-weight:900;color:#ffe9a8;margin-top:4px}.modeCard .md{font-size:10px;color:#b79a6c;margin-top:2px}
+.modeCard.campaign{border-color:rgba(166,232,63,.5)}.modeCard.endless{border-color:rgba(255,120,60,.5)}.modeCard.coop{border-color:rgba(120,180,255,.5)}
+.startBtn{margin:12px 14px;padding:16px;border-radius:18px;text-align:center;font-size:20px;font-weight:900;letter-spacing:4px;cursor:pointer;background:linear-gradient(180deg,#a6e83f,#4f9c14);color:#16240a;border:2px solid #2f5c08;box-shadow:0 5px 0 #24470a}
+.quickRow{display:flex;gap:8px;margin:8px 14px}
+.qBtn{flex:1;padding:12px 0;border-radius:14px;text-align:center;cursor:pointer;background:linear-gradient(180deg,#5c4022,#33200e);border:2px solid #2a1a08}
+.qBtn .qi{font-size:22px}.qBtn .ql{font-size:11px;font-weight:900;color:#ffe6a8;display:block;margin-top:2px}
+/* 关卡 */
+#stage .stageHead{display:flex;align-items:center;justify-content:space-between;padding:44px 14px 10px}
+.stageHead .back{font-size:26px;cursor:pointer;color:#ffe9a8}
+.stageHead .total{font-size:12px;color:#a6e83f;font-weight:900;background:rgba(166,232,63,.14);border:1px solid rgba(166,232,63,.4);border-radius:999px;padding:3px 12px}
+.stageCard{display:flex;align-items:center;gap:12px;padding:12px;margin:0 14px 8px;border-radius:14px;cursor:pointer;background:linear-gradient(180deg,rgba(70,54,32,.95),rgba(32,24,14,.98));border:2px solid rgba(255,214,120,.22)}
+.stageCard.lock{opacity:.45;filter:grayscale(.6)}
+.stageCard.sel{border-color:#a6e83f;box-shadow:0 0 0 2px rgba(166,232,63,.4) inset}
+.stageCard .num{font-size:26px;font-weight:900;color:#ffd24d;min-width:34px;text-align:center}
+.stageCard .stars{font-size:11px;color:#ffd24d;text-align:center}
+.stageCard .info{flex:1;min-width:0}.stageCard .info .n{font-size:15px;font-weight:900;color:#ffe9a8}
+.stageCard .info .d{font-size:11px;color:#b79a6c;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stageCard .info .m{font-size:10px;color:#8fd6ff;margin-top:2px}
+.stageStart{margin:10px 14px 14px;padding:14px;border-radius:16px;text-align:center;font-size:18px;font-weight:900;letter-spacing:3px;cursor:pointer;background:linear-gradient(180deg,#a6e83f,#4f9c14);color:#16240a;border:2px solid #2f5c08;box-shadow:0 5px 0 #24470a}
+/* 战斗 */
+#battle{padding-bottom:74px}#gameCv{position:absolute;left:0;top:0;touch-action:none}
+.bTop{position:absolute;left:0;right:0;top:0;z-index:20;padding:8px 10px;pointer-events:none}
+.bTop .ibtn{pointer-events:auto;width:34px;height:34px;line-height:30px;text-align:center;border-radius:10px;background:linear-gradient(180deg,#6b4a24,#3a2410);border:1px solid #2a1a08;color:#ffe6a8;font-size:16px;cursor:pointer}
+.bTop .stageTag{padding:4px 12px;border-radius:9px;font-size:13px;font-weight:900;color:#fff3d6;background:linear-gradient(180deg,#8a6a44,#5a3f22);border:2px solid #33200c;white-space:nowrap}
+.bTop .progWrap{position:relative;flex:1;height:18px;border-radius:999px;overflow:hidden;background:rgba(8,4,2,.9);border:2px solid #4a3218}
+.bTop .prog{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#8fd6ff,#3f9ee0)}
+.bTop .progTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
+.bBottom{position:absolute;left:0;right:0;bottom:120px;z-index:22;padding:0 12px;pointer-events:none}
+.bBottom .lv{font-size:11px;font-weight:900;color:#ffe6a8}.bBottom .expWrap{position:relative;flex:1;height:12px;border-radius:999px;overflow:hidden;background:rgba(8,4,2,.9);border:2px solid #4a3218}
+.bBottom .exp{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#c9ff5a,#5ec22a)}
+.bBottom .hp{font-size:15px;font-weight:900;color:#ff6b7a}
+.sideBtns{position:absolute;left:8px;bottom:190px;z-index:22;display:flex;flex-direction:column;gap:8px}
+.sideBtn{width:48px;padding:6px 0;border-radius:11px;text-align:center;font-size:9px;font-weight:900;cursor:pointer;background:linear-gradient(180deg,#5c4022,#33200e);border:2px solid #2a1a08;color:#ffe6a8}
+.sideBtn .si{display:block;font-size:15px}.sideBtn.on{background:linear-gradient(180deg,#c08a2a,#7a4f0e);border-color:#ffd24d}
+#dock{position:absolute;left:0;right:0;bottom:64px;z-index:30;padding:6px 8px 8px;background:linear-gradient(180deg,rgba(14,8,3,0),rgba(10,6,2,.98) 30%)}
+#dockHint{display:flex;gap:8px;font-size:11px;font-weight:900;padding:0 3px 5px;color:#b79a6c}
+#dockHint .sun{color:#ffd24d}
+#dockGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.pcard{position:relative;border-radius:10px;padding:4px 0;text-align:center;cursor:pointer;overflow:hidden;background:linear-gradient(180deg,#5b3f22,#2a1a0c);border:2px solid rgba(255,215,120,.24)}
+.pcard.sel{border-color:#a6e83f;background:linear-gradient(180deg,#4f7a24,#22400f)}
+.pcard.poor{filter:grayscale(.7) brightness(.6)}
+.pcard .pe{font-size:19px;line-height:1.05;display:block}.pcard .pn{font-size:8px;color:#f0e2c8;white-space:nowrap;overflow:hidden}.pcard .pc{font-size:9px;font-weight:900;color:#ffd24d}
+.pcard .cdtxt{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fff;background:rgba(0,0,0,.55)}
+.pcard.cd .cdtxt{display:flex}
+/* 图鉴 */
+#dex .dexHead{padding:44px 14px 8px}
+.dexTop{display:flex;justify-content:space-between;align-items:flex-start}
+.dexTop .lr{flex:1}
+.dexRate{display:flex;flex-direction:column;align-items:center;padding:6px 14px;border-radius:12px;background:rgba(166,232,63,.14);border:2px solid rgba(166,232,63,.4)}
+.dexRate .n{font-size:22px;font-weight:900;color:#a6e83f;line-height:1}.dexRate .l{font-size:10px;color:#c9b48e}
+.dexBar{height:8px;border-radius:999px;background:rgba(0,0,0,.45);margin:10px 0;overflow:hidden}
+.dexBar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a6e83f,#4f9c14)}
+.dexGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 14px}
+.dCard{padding:10px 6px;border-radius:14px;text-align:center;cursor:pointer;background:linear-gradient(180deg,rgba(60,46,28,.95),rgba(26,18,10,.98));border:2px solid rgba(255,214,120,.18)}
+.dCard.own{background:linear-gradient(180deg,rgba(46,64,30,.96),rgba(20,30,12,.98))}
+.dCard .dtop{display:flex;justify-content:space-between;font-size:10px}.dCard .dtop .star{color:#ffd24d}
+.dCard .art{font-size:40px;line-height:1.2;margin:4px 0;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
+.dCard.lock .art{filter:grayscale(1) brightness(.4)}
+.dCard .nm{font-size:11px;font-weight:900;color:#ffe9a8}
+.dCard .shardBar{height:5px;border-radius:999px;background:rgba(0,0,0,.5);margin-top:5px;overflow:hidden}
+.dCard .shardBar>i{display:block;height:100%}.dCard .st{font-size:9px;color:#b79a6c;margin-top:3px}
+.dCard .ready{font-size:9px;color:#16240a;background:#a6e83f;border-radius:999px;padding:0 6px;font-weight:900}
+/* 抽奖 */
+#gacha{padding-top:44px}
+#gacha .gachaTop{display:flex;justify-content:space-between;align-items:center;padding:4px 14px 8px}
+.promoBanner{display:flex;align-items:center;gap:8px;margin:0 14px 8px;padding:8px 12px;border-radius:12px;background:linear-gradient(90deg,#ffe9a8,#ffb03a);border:2px solid #c98a1a;font-size:11px;position:relative}
+.promoBanner .hi{color:#c4301a;font-weight:900;display:block}
+.promoBanner .go{color:#fff;background:#e8394a;border-radius:999px;padding:4px 10px;font-weight:900;cursor:pointer}
+.promoBanner .x{position:absolute;right:6px;top:4px;cursor:pointer;color:#8a6a2a}
+.gBox{margin:0 14px 14px;padding:14px;border-radius:18px;border:3px solid #2a1a08;box-shadow:0 5px 0 rgba(0,0,0,.5)}
+.gBox.normal{background:linear-gradient(160deg,#5fa8d8,#2f6f9e 45%,#1d4a6b)}
+.gBox.epic{background:linear-gradient(160deg,#e07a3a,#b8501c 45%,#7a2f0c)}
+.gBox .bt{font-size:22px;font-weight:900;color:#fff;letter-spacing:4px;text-align:center;text-shadow:0 3px 0 rgba(0,0,0,.45)}
+.gBox .stage{position:relative;height:170px;display:flex;align-items:center;justify-content:center}
+.gBox .mob{font-size:92px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.5))}
+.gOrb{position:absolute;width:54px;height:54px;line-height:50px;text-align:center;border-radius:50%;font-size:22px;font-weight:900;color:#fff;border:3px solid rgba(255,255,255,.75)}
+.gOrb.gold{left:8px;top:6px;background:radial-gradient(circle at 35% 30%,#fff0a8,#f0b32a 60%,#a8760a)}
+.gOrb.purple{right:8px;top:6px;background:radial-gradient(circle at 35% 30%,#e6b8ff,#a855f0 60%,#6a1fa8)}
+.gOrb.blue{left:12px;bottom:8px;background:radial-gradient(circle at 35% 30%,#b8e6ff,#3f9ee0 60%,#1a5a8a)}
+.gPity{position:relative;height:26px;border-radius:999px;overflow:hidden;background:rgba(8,4,2,.75);border:2px solid rgba(255,255,255,.28);margin-bottom:10px}
+.gPity>i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd76a,#ff9a2b)}
+.gPity.epic>i{background:linear-gradient(90deg,#c88aff,#8a3ae0)}
+.gPity span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
+.gActs{display:flex;gap:8px}.gActs .btn{flex:1;padding:10px 4px;font-size:13px;border-radius:12px}
+.gActs .btn small{display:block;font-size:10px;opacity:.85}
+.levelGift{display:flex;align-items:center;gap:10px;margin:0 14px 12px;padding:12px;border-radius:16px;background:linear-gradient(120deg,#a8792a,#6b4a12);border:3px solid #3a2408}
+.levelGift .li{flex:1}.levelGift .li .t{font-size:15px;font-weight:900;color:#ffe9a8}.levelGift .li .d{font-size:11px;color:#e8d0a0}
+.levelGift .rate{font-size:24px;font-weight:900;color:#ffd24d;text-align:center;line-height:1}.levelGift .rate small{display:block;font-size:10px;color:#ffe9a8}
+.levelGift .btn{padding:8px 14px;font-size:13px}
+/* 角色/基地 */
+#role,#base{padding-top:44px}
+.roleCard{margin:8px 14px;padding:14px;border-radius:18px;display:flex;gap:12px;align-items:center;background:linear-gradient(180deg,rgba(90,70,40,.96),rgba(40,30,18,.98));border:2px solid #2a1a08}
+.roleCard .art{width:60px;height:60px;line-height:60px;text-align:center;border-radius:50%;font-size:30px;background:radial-gradient(circle at 40% 30%,#8ad86a,#3f8a24 60%,#1e4a10)}
+.roleCard .info{flex:1}.roleCard .info .nm{font-size:16px;font-weight:900;color:#ffe9a8}.roleCard .info .pw{font-size:12px;color:#ffd24d;font-weight:900;margin-top:3px}
+.statGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 14px}
+.stat{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,214,120,.2)}
+.stat .k{font-size:10px;color:#c9b48e}.stat .v{font-size:18px;font-weight:900;color:#ffe07a;margin-top:2px}
+.eqRow{display:flex;gap:8px;padding:0 14px;flex-wrap:wrap}
+.eqCell{width:calc((100% - 32px)/5);padding:10px 2px;border-radius:12px;text-align:center;cursor:pointer;background:linear-gradient(180deg,rgba(70,54,32,.9),rgba(32,24,14,.96));border:2px solid rgba(255,214,120,.2)}
+.eqCell .ei{font-size:24px}.eqCell .en{font-size:9px;color:#ffe9a8}
+.petRow{display:flex;gap:8px;padding:0 14px;flex-wrap:wrap}
+.petCard{width:calc((100% - 32px)/5);padding:10px 2px;border-radius:12px;text-align:center;cursor:pointer;background:linear-gradient(180deg,rgba(70,54,32,.9),rgba(32,24,14,.96));border:2px solid rgba(255,214,120,.2)}
+.petCard.on{border-color:#a6e83f}.petCard.lock{opacity:.5}.petCard .pi{font-size:24px}.petCard .pn{font-size:9px;color:#ffe9a8}
+.gemRow{display:flex;gap:8px;padding:0 14px;flex-wrap:wrap}
+.gemCard{width:calc((100% - 40px)/6);padding:8px 2px;border-radius:10px;text-align:center;cursor:pointer;background:rgba(255,255,255,.06);border:2px solid rgba(255,214,120,.2)}
+.gemCard .gi{font-size:20px}.gemCard .gn{font-size:9px;color:#ffe9a8}.gemCard .gc{font-size:10px;color:#8fd6ff;font-weight:900}
+.bCard{margin:0 14px 8px;padding:12px;border-radius:14px;display:flex;align-items:center;gap:10px;cursor:pointer;background:linear-gradient(180deg,rgba(70,54,32,.95),rgba(32,24,14,.98));border:2px solid rgba(255,214,120,.22)}
+.bCard .bi{font-size:28px}.bCard .info{flex:1}.bCard .info .n{font-size:14px;font-weight:900;color:#ffe9a8}.bCard .info .d{font-size:10px;color:#b79a6c}
+.bCard .cost{font-size:12px;font-weight:900;color:#ffd24d}.bCard.max{opacity:.6}
+.saveMeta{margin:0 14px;padding:12px;border-radius:14px;background:rgba(40,80,120,.25);border:2px solid rgba(120,180,255,.25)}
+.saveMeta .r{display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid rgba(120,180,255,.12)}
+.saveMeta .r .k{color:#8fa8c9}.saveMeta .r .v{color:#c9e8ff;font-weight:900}
+.buyKey{display:flex;align-items:center;justify-content:space-between;margin:0 14px 8px;padding:10px 14px;border-radius:12px;background:rgba(40,80,120,.25);border:2px solid rgba(120,180,255,.25)}
+.buyKey .t{font-size:13px;font-weight:900;color:#c9e8ff}
+/* 弹层 */
+.mask{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(6,3,1,.9)}
+.mask.on{display:flex}
+.sheet{width:100%;max-width:460px;background:radial-gradient(120% 80% at 50% 0%,#3a2410,#150b04);border:3px solid #5a3a10;border-radius:20px;padding:20px;max-height:88vh;overflow-y:auto}
+.sheet .st{font-size:24px;font-weight:900;text-align:center;color:#ffd75e;letter-spacing:3px}
+.resultGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.rItem{padding:10px 4px;border-radius:12px;text-align:center;border:2px solid rgba(255,214,120,.3);background:linear-gradient(180deg,rgba(70,54,32,.95),rgba(32,24,14,.98));position:relative}
+.rItem.new{border-color:#a6e83f;box-shadow:0 0 12px rgba(166,232,63,.4)}
+.rItem .tag{position:absolute;top:-2px;left:4px;font-size:9px;font-weight:900;color:#16240a;background:#a6e83f;border-radius:999px;padding:0 6px}
+.rItem .ei{font-size:32px}.rItem .nm{font-size:10px;font-weight:900;color:#ffe9a8}.rItem .am{font-size:10px;color:#8fd6ff}
+.rItem .star{font-size:9px;color:#ffd24d}.rItem .bar{height:4px;border-radius:999px;background:rgba(0,0,0,.5);margin-top:4px;overflow:hidden}
+.rItem .bar>i{display:block;height:100%}.sheet .btn{width:100%;margin-top:8px}
+.toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:200;pointer-events:none;background:rgba(8,4,2,.92);border:2px solid rgba(255,210,90,.45);border-radius:12px;padding:10px 16px;font-size:13px;font-weight:900;color:#ffe9a8;opacity:0;transition:.22s;max-width:86%;text-align:center}
+.toast.show{opacity:1}
 </style>
 </head>
 <body>
 <div id="app"><div class="wrap">
+  <div id="res"></div>
 
-  <!-- 顶部资源 -->
-  <div id="res">
-    <div class="chip"><span class="ic gem">💎</span><b id="rGem">0</b><span class="plus">+</span></div>
-    <div class="chip"><span class="ic coin">🪙</span><b id="rCoin">0</b><span class="plus">+</span></div>
-    <div class="chip"><span class="ic key">🔑</span><b id="rKey">0</b></div>
-    <div style="flex:1 1 auto"></div>
-    <div class="chip"><span class="ic heart">❤</span><b id="rLv">1</b></div>
+  <div class="page on" id="lobby">
+    <div class="scroll">
+      <div class="hero"><div class="heroTitle">暴走植物园</div><div class="heroSub">无限钻石版 · 单机网页复刻</div><div class="badges" id="lobbyBadges"></div></div>
+      <div class="heroCard" onclick="UI.go('role')"><div class="heroArt">🧝</div><div class="heroInfo">
+        <div class="nm">铁桶小子 <span id="heroLv"></span></div><div class="pw" id="heroPower"></div>
+        <div class="bar"><i id="heroExpBar"></i></div></div><div>›</div></div>
+      <div class="secT">选择模式</div>
+      <div class="modeRow">
+        <div class="modeCard campaign" onclick="UI.mode('campaign')"><div class="mi">📖</div><div class="mn">闯关</div><div class="md">10关·逐关解锁</div></div>
+        <div class="modeCard endless" onclick="UI.mode('endless')"><div class="mi">⚔️</div><div class="mn">无尽</div><div class="md">无限波次·拼纪录</div></div>
+        <div class="modeCard coop" onclick="UI.mode('coop')"><div class="mi">👥</div><div class="mn">双人</div><div class="md">局域网合作</div></div>
+      </div>
+      <div class="startBtn" onclick="UI.start()">开 始 游 戏</div>
+      <div class="quickRow">
+        <div class="qBtn" onclick="UI.go('gacha')"><div class="qi">💎</div><div class="ql">抽奖</div></div>
+        <div class="qBtn" onclick="UI.go('dex')"><div class="qi">📖</div><div class="ql">植物</div></div>
+        <div class="qBtn" onclick="UI.go('base')"><div class="qi">🏡</div><div class="ql">基地</div></div>
+      </div>
+      <div class="secT">排行榜</div><div id="rankList" style="padding:0 14px"></div><div style="height:16px"></div>
+    </div>
   </div>
 
-  <!-- ========== 战斗页 ========== -->
+  <div class="page" id="stage">
+    <div class="stageHead"><span class="back" onclick="UI.go('lobby')">‹</span><span class="title" style="font-size:20px">闯关模式</span><span class="total" id="stageTotal"></span></div>
+    <div class="scroll" id="stageList"></div>
+    <div class="stageStart" onclick="UI.startStage()">开 始 闯 关</div>
+  </div>
+
   <div class="page" id="battle">
-    <canvas id="cv"></canvas>
-
-    <div id="bTop">
-      <div class="row">
-        <div class="ibtn" id="btnPause">⏸</div>
-        <div id="stageTag">第 1 关</div>
-        <div id="progWrap"><div id="prog"></div><div id="progTxt">0.00%</div></div>
-      </div>
-      <div class="row" id="bRes">
-        <div class="chip" style="padding:2px 7px"><span class="ic coin">🪙</span><b id="hCoin">0</b></div>
-        <div class="chip" style="padding:2px 7px"><span class="ic gem" style="background:radial-gradient(circle at 35% 30%,#ffe896,#f0b32a 60%,#a8760a)">☀</span><b id="hSun">0</b></div>
-        <div class="chip" style="padding:2px 7px"><span class="ic heart">🧟</span><b id="hKill">0</b></div>
-        <div style="flex:1 1 auto"></div>
-        <div class="chip" style="padding:2px 7px">⏱ <b id="hTime">00:00</b></div>
-      </div>
+    <canvas id="gameCv"></canvas>
+    <div class="bTop"><div class="row">
+      <div class="ibtn" onclick="UI.pause()">⏸</div><div class="ibtn" onclick="UI.go('lobby')">🏠</div>
+      <div class="stageTag" id="bStageTag">第1关</div>
+      <div class="progWrap"><div class="prog" id="bProg"></div><div class="progTxt" id="bProgTxt">0%</div></div>
+    </div><div class="row" style="margin-top:6px" id="bRes"></div></div>
+    <div class="sideBtns">
+      <div class="sideBtn" onclick="UI.speed()"><span class="si">×1</span>倍速</div>
+      <div class="sideBtn" onclick="UI.toggleMonster()"><span class="si">👾</span>怪物</div>
+      <div class="sideBtn" onclick="UI.toggleDamage()"><span class="si">📊</span>伤害</div>
     </div>
+    <div class="bBottom"><div class="row"><span class="lv" id="bLv">Lv1</span>
+      <div class="expWrap"><div class="exp" id="bExp"></div></div><span class="hp" id="bHp">5200</span></div></div>
+    <div id="dock"><div id="dockHint"><span id="dockTip">点卡片选植物，再点地面种下</span><span class="sun" id="dockSun">☀ 0</span></div><div id="dockGrid"></div></div>
+  </div>
 
-    <div id="side">
-      <div class="sbtn" id="btnSpeed"><span class="big">×1</span>倍速</div>
-      <div class="sbtn" id="btnMonster"><span class="big">👾</span>怪物</div>
-      <div class="sbtn" id="btnDamage"><span class="big">📊</span>伤害</div>
-    </div>
+  <div class="page" id="dex">
+    <div class="dexHead"><div class="dexTop"><div class="lr"><div class="title" style="font-size:22px">植物图鉴</div>
+      <div class="sub" id="dexSub">收集 0/12 · 总星 0/60</div></div>
+      <div class="dexRate"><div class="n" id="dexRateN">0%</div><div class="l">收集率</div></div></div>
+      <div class="dexBar"><i id="dexBar"></i></div></div>
+    <div class="scroll"><div class="dexGrid" id="dexGrid"></div></div>
+  </div>
 
-    <div id="bBottom">
-      <div class="row">
-        <div style="font-size:10px;font-weight:900;color:#ffe6a8;flex:0 0 auto">等级 <span id="lvTxt">1</span></div>
-        <div id="expWrap"><div id="expBar"></div><div id="expTxt">0 / 20</div></div>
-        <div style="display:flex;align-items:center;gap:3px;font-size:13px;font-weight:900;color:#ff6b7a;flex:0 0 auto">
-          ❤ <span id="hpTxt">5200</span><small style="font-size:9px;color:#ffd0d6">(<span id="hpWave">6</span>)</small>
-        </div>
-      </div>
-    </div>
-
-    <div id="dock">
-      <div id="dockHint">
-        <span id="dockTip">点卡片选植物，再点地面种下</span>
-        <span id="dockSun">☀ 0</span>
-        <span id="dockCancel" style="display:none">✕ 取消</span>
-      </div>
-      <div id="dockList"></div>
+  <div class="page" id="gacha">
+    <div class="scroll">
+      <div class="promoBanner" id="promo"><div><span class="hi">恭喜！</span>玩家 148f18 在 Douyin MeMe 获得稀有奖励</div>
+        <div class="go">去参与</div><div class="x" onclick="UI.closePromo()">✕</div></div>
+      <div class="gachaTop"><div class="title" style="font-size:22px">宝 箱</div>
+        <div class="row"><span class="chip">🔑 <b id="gKeys">0</b></span><span class="chip">💎 <b id="gDia">0</b></span></div></div>
+      <div class="gBox normal"><div class="bt">普通宝箱</div>
+        <div class="stage"><span class="mob">🧰</span><div class="gOrb gold">?</div><div class="gOrb purple">?</div></div>
+        <div class="gPity"><i id="gPity1"></i><span id="gPityTxt1">剩余 10 次必得稀有宝石 0/10</span></div>
+        <div class="gActs"><div class="btn green" onclick="UI.draw('free','normal')">免费<small>每日一次</small></div>
+          <div class="btn" onclick="UI.draw('1','normal')">抽1次<small>🔑5</small></div>
+          <div class="btn purple" onclick="UI.draw('10','normal')">抽10次<small>🔑50</small></div></div></div>
+      <div class="gBox epic"><div class="bt">高级宝箱</div>
+        <div class="stage"><span class="mob">🎁</span><div class="gOrb purple">?</div><div class="gOrb blue">?</div><div class="gOrb gold">👧</div></div>
+        <div class="gPity epic"><i id="gPity2"></i><span id="gPityTxt2">剩余 9 次必得史诗宝石 1/10</span></div>
+        <div class="gActs"><div class="btn green" onclick="UI.draw('free','epic')">免费<small>每日一次</small></div>
+          <div class="btn" onclick="UI.draw('1','epic')">抽1次<small>🔑1</small></div>
+          <div class="btn purple" onclick="UI.draw('10','epic')">抽10次<small>🔑10</small></div></div></div>
+      <div class="levelGift"><div class="li"><div class="t">关卡礼包</div><div class="d">第20关礼包 · 购买即得</div></div>
+        <div class="rate">400%<small>返利</small></div><div class="btn green" onclick="UI.buyKey(10)">购买</div></div>
+      <div class="secT">钻石商店</div>
+      <div class="buyKey"><div class="t">💎100 = 🔑1</div><div class="btn" onclick="UI.buyKey(1)">购买</div></div>
+      <div class="buyKey"><div class="t">💎900 = 🔑10</div><div class="btn purple" onclick="UI.buyKey(10)">批量购买</div></div>
+      <div class="secT">最近获得</div><div id="recentList" style="padding:0 14px"></div><div style="height:16px"></div>
     </div>
   </div>
 
-  <!-- ========== 植物图鉴 ========== -->
-  <div class="page hide" id="dex">
-    <div id="dexHead">
-      <div class="t">植 物 图 鉴</div>
-      <div class="s">全部植物已解锁 · 提升星级增强战力</div>
+  <div class="page" id="role"><div class="scroll">
+    <div class="roleCard"><div class="art">🧝</div><div class="info"><div class="nm">铁桶小子 <span id="rLevel"></span></div>
+      <div class="pw" id="rPower"></div><div class="bar"><i id="rExpBar"></i></div>
+      <div style="font-size:10px;color:#b79a6c;margin-top:3px" id="rExpTxt"></div></div></div>
+    <div class="statGrid" id="rStats"></div>
+    <div class="secT">装备 <span style="float:right;font-size:11px;color:#ffd24d" onclick="UI.rollEquip()">🎲抽装备 🔑3</span></div>
+    <div class="eqRow" id="rEquips"></div>
+    <div class="secT">背包 <span style="float:right;font-size:11px;color:#b79a6c" id="rInvCount"></span></div>
+    <div class="gemRow" id="rInventory"></div>
+    <div class="secT">宠物 <span style="float:right;font-size:11px;color:#ffd24d" onclick="UI.petUpgrade()">⬆升级</span></div>
+    <div class="petRow" id="rPets"></div>
+    <div class="secT">宝石 · 本命契合</div><div class="gemRow" id="rGems"></div>
+    <div style="height:16px"></div>
+  </div></div>
+
+  <div class="page" id="base"><div class="scroll">
+    <div class="title" style="font-size:22px;margin-top:8px">我的基地</div><div class="sub" id="baseLevel">总等级 0</div>
+    <div id="offlineCard" style="margin:10px 14px;padding:14px;border-radius:14px;background:linear-gradient(180deg,rgba(70,54,32,.95),rgba(32,24,14,.98));border:2px solid rgba(255,214,120,.25)">
+      <div style="font-size:15px;font-weight:900;color:#ffe9a8">离线收益</div>
+      <div style="font-size:11px;color:#b79a6c;margin-top:3px" id="offlineTime">--</div>
+      <div class="row" style="margin-top:6px" id="offlineGains"></div>
+      <div class="btn green" style="margin-top:8px;width:100%" onclick="UI.collect()">领取</div>
     </div>
-    <div id="dexScroll"></div>
-  </div>
+    <div class="secT">基地加成</div><div class="statGrid" id="baseBonus"></div>
+    <div class="secT">建筑</div><div id="baseBuildings"></div>
+    <div class="secT">地图</div><div id="baseMaps" style="padding:0 14px"></div>
+    <div class="secT">存档</div><div class="saveMeta" id="saveMeta"></div>
+    <div class="row" style="margin:8px 14px">
+      <div class="btn" style="flex:1;font-size:12px" onclick="UI.exportSave()">导出存档</div>
+      <div class="btn wood" style="flex:1;font-size:12px" onclick="UI.importSave()">导入存档</div>
+    </div>
+    <div style="height:16px"></div>
+  </div></div>
 
-  <!-- ========== 宝箱 ========== -->
-  <div class="page hide" id="shop">
-    <div id="shopScroll"></div>
-  </div>
-
-  <!-- ========== 角色 ========== -->
-  <div class="page hide" id="role">
-    <div id="roleScroll"></div>
-  </div>
-
-  <!-- 底部导航 -->
   <div id="nav">
-    <div class="nv" data-p="shop"><span class="ico">🏪</span><span class="lb">商店</span><i class="dot"></i></div>
-    <div class="nv" data-p="role"><span class="ico">🧝</span><span class="lb">角色</span><i class="dot"></i></div>
-    <div class="nv on" data-p="battle"><span class="ico">⚔️</span><span class="lb">战斗</span><i class="dot"></i></div>
-    <div class="nv" data-p="dex"><span class="ico">📖</span><span class="lb">植物</span><i class="dot"></i></div>
-    <div class="nv" data-p="base"><span class="ico">🏡</span><span class="lb">基地</span><i class="dot"></i></div>
+    <div class="nv" data-p="gacha"><div class="ic">💎</div><div class="lb">抽奖</div></div>
+    <div class="nv" data-p="role"><div class="ic">🧝</div><div class="lb">角色</div></div>
+    <div class="nv on" data-p="lobby"><div class="ic">🏠</div><div class="lb">主界面</div></div>
+    <div class="nv" data-p="dex"><div class="ic">📖</div><div class="lb">植物</div></div>
+    <div class="nv" data-p="base"><div class="ic">🏡</div><div class="lb">基地</div></div>
   </div>
 
-  <!-- 三选一 -->
-  <div class="modal hide" id="choose">
-    <div style="margin-top:6vh"></div>
-    <div class="mTitle" style="font-size:22px">选择能力</div>
-    <div id="cards"></div>
-    <div id="refreshRow">本局剩余刷新次数：<b id="refLeft" style="color:#8fd6ff">1/1</b></div>
-    <button class="btn green" id="btnRefresh" style="height:44px;margin-top:10px;font-size:15px">🔄 刷 新</button>
-  </div>
-
-  <!-- 抽卡结果 -->
-  <div class="modal hide" id="result">
-    <div style="margin-top:8vh"></div>
-    <div class="mTitle" id="resTitle" style="font-size:22px">开启宝箱</div>
-    <div id="resGrid"></div>
-    <button class="btn gold" id="resOk" style="height:46px;font-size:16px">确 定</button>
-  </div>
-
-  <!-- 结算 -->
-  <div class="modal hide" id="over">
-    <div style="margin-top:12vh"></div>
-    <div class="mTitle" id="overTtl">家被攻破了</div>
-    <div class="mSub" id="overSub"></div>
-    <div class="mScroll"></div>
-    <button class="btn green" id="btnAgain" style="height:48px;font-size:16px">再 来 一 局</button>
-    <button class="btn wood" id="btnBackHome" style="height:42px;margin-top:8px;font-size:14px;color:#ffe9a8">回 主 界 面</button>
-  </div>
-
+  <div class="mask" id="mask"><div class="sheet" id="sheet"></div></div>
   <div class="toast" id="toast"></div>
 </div></div>
-
-<script>
-"use strict";
-window.addEventListener('error', function(e){
-  document.title='ERR '+e.message+'@'+e.lineno;
-});
-
-var rnd=function(a,b){ return a+Math.random()*(b-a); };
-var clamp=function(v,a,b){ return v<a?a:v>b?b:v; };
-var dist=function(a,b,c,d){ return Math.hypot(a-c,b-d); };
-var fmt=function(n){
-  n=Math.floor(n||0);
-  if(n>=1e8) return (n/1e8).toFixed(2)+'亿';
-  if(n>=1e4) return (n/1e4).toFixed(1)+'万';
-  return String(n);
-};
-
-/* ================= 植物数据（12 种，全部解锁） ================= */
-var PLANTS=[
-  {id:'sun',     name:'向日葵',   emoji:'🌻', cost:60,  cd:1.2, dmg:9,   range:160, rate:.75, kind:'beam',  color:'#ffd24d', lv:8, desc:'发射一道激光，对沿途敌人造成伤害'},
-  {id:'eggplant',name:'茄子炮手', emoji:'🍆', cost:90,  cd:1.5, dmg:34,  range:195, rate:1.25,kind:'shell', color:'#a06bff', lv:8, desc:'发射电磁炮，爆炸后短暂麻痹敌人'},
-  {id:'torch',   name:'火焰树桩', emoji:'🪵', cost:80,  cd:1.3, dmg:13,  range:145, rate:.42, kind:'flame', color:'#ff8a2b', lv:8, desc:'持续喷射火焰，范围灼烧'},
-  {id:'pea',     name:'莲蓬射手', emoji:'🌱', cost:50,  cd:1.0, dmg:14,  range:175, rate:.7,  kind:'shot',  color:'#8BE04A', lv:8, desc:'快速单发，性价比之王'},
-  {id:'cactus',  name:'仙人掌',   emoji:'🌵', cost:110, cd:1.6, dmg:40,  range:225, rate:1.5, kind:'shot',  color:'#7ed957', lv:7, desc:'高伤单点，射程长'},
-  {id:'pome',    name:'石榴女王', emoji:'🍎', cost:140, cd:1.8, dmg:30,  range:215, rate:1.1, kind:'shot',  color:'#e83a5a', lv:7, desc:'弹幕覆盖，命中多个目标'},
-  {id:'ice',     name:'冰蘑菇',   emoji:'❄️', cost:75,  cd:1.3, dmg:11,  range:180, rate:.8,  kind:'shot',  color:'#8fe8ff', slow:.5, lv:6, desc:'命中减速 50%，控场用'},
-  {id:'lemon',   name:'电柠檬',   emoji:'🍋', cost:120, cd:1.5, dmg:26,  range:205, rate:1.3, kind:'chain', color:'#ffe14d', lv:6, desc:'闪电连锁三个目标'},
-  {id:'chili',   name:'辣椒',     emoji:'🌶️', cost:100, cd:1.4, dmg:120, range:160, rate:6,   kind:'boom',  color:'#ff2f6a', lv:5, desc:'落点大范围爆炸'},
-  {id:'mouth',   name:'大嘴花',   emoji:'🐍', cost:70,  cd:1.4, dmg:46,  range:132, rate:1.6, kind:'bite',  color:'#7ee055', lv:3, desc:'近身一口吞，伤害极高'},
-  {id:'nut',     name:'坚果墙',   emoji:'🌰', cost:40,  cd:1.6, dmg:0,   range:0,   rate:0,   kind:'wall',  color:'#c98b4a', lv:2, desc:'不攻击，血量翻倍挡路'},
-  {id:'dragon',  name:'火龙果',   emoji:'🐲', cost:150, cd:2.0, dmg:38,  range:240, rate:1.2, kind:'beam',  color:'#ff5e7e', lv:4, desc:'龙之吐息，穿透灼烧'}
-];
-var PMAP={};
-for(var _pi=0;_pi<PLANTS.length;_pi++) PMAP[PLANTS[_pi].id]=PLANTS[_pi];
-
-/* ================= 僵尸 ================= */
-var ZS=[
-  {id:'n', name:'小僵尸',   hp:60,   spd:20, dmg:40,  color:'#8fae7a', scale:1,    gold:4},
-  {id:'c', name:'路障僵尸', hp:150,  spd:18, dmg:55,  color:'#c9a24a', scale:1,    gold:7},
-  {id:'b', name:'铁桶僵尸', hp:420,  spd:15, dmg:80,  color:'#9aa7b5', scale:1.05, gold:14},
-  {id:'s', name:'暴走僵尸', hp:230,  spd:34, dmg:60,  color:'#ff6b4a', scale:.98,  gold:12},
-  {id:'k', name:'小丑僵尸', hp:300,  spd:24, dmg:100, color:'#ff5bd1', scale:1,    gold:18},
-  {id:'g', name:'巨人僵尸', hp:3200, spd:11, dmg:260, color:'#6f7d8c', scale:1.7,  gold:120, boss:1}
-];
-function zdef(id){
-  for(var i=0;i<ZS.length;i++){ if(ZS[i].id===id) return ZS[i]; }
-  return ZS[0];
-}
-
-/* ================= 存档 ================= */
-var SAVE_KEY='bzy_td_v3';
-var ALL_IDS=PLANTS.map(function(p){ return p.id; });
-var save={
-  diamonds:99999999, gold:8207, keys:20, level:23,
-  stars:{}, bestStage:1, totalKill:0, sound:true, speed:1,
-  pityNormal:0, pityEpic:1, freeNormal:true, freeEpic:true
-};
-function loadSave(){
-  try{
-    var raw=localStorage.getItem(SAVE_KEY);
-    if(raw){
-      var d=JSON.parse(raw);
-      for(var k in d){ if(Object.prototype.hasOwnProperty.call(d,k)) save[k]=d[k]; }
-    }
-  }catch(e){}
-  save.diamonds=Math.max(save.diamonds||0,99999999);
-  save.stars=save.stars||{};
-}
-function persist(){
-  try{ localStorage.setItem(SAVE_KEY,JSON.stringify(save)); }catch(e){}
-}
-function starOf(id){ return save.stars[id]||0; }
-
-/* ================= 音效 ================= */
-var AC=null;
-function tone(f,dur,type,vol){
-  if(!save.sound) return;
-  try{
-    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
-    var o=AC.createOscillator(), g=AC.createGain();
-    o.type=type||'square';
-    o.frequency.value=f;
-    g.gain.value=(vol==null?.035:vol);
-    o.connect(g); g.connect(AC.destination);
-    var t=AC.currentTime;
-    g.gain.exponentialRampToValueAtTime(.0001,t+(dur||.08));
-    o.start(t); o.stop(t+(dur||.08)+.02);
-  }catch(e){}
-}
-
-/* ================= 画布 / 路径 ================= */
-var cv=document.getElementById('cv');
-var ctx=cv.getContext('2d');
-var VW=540, VH=960, SCALE=1, DPR=1;
-
-var BASE_PATH=[
-  {x:150,y:-60},{x:150,y:200},{x:330,y:300},{x:330,y:430},
-  {x:210,y:530},{x:210,y:660},{x:280,y:770},{x:280,y:960}
-];
-var PATH_W=118;
-var SLOT_BASE=[
-  {x:262,y:150},{x:156,y:300},{x:222,y:392},{x:420,y:392},
-  {x:130,y:560},{x:300,y:700},{x:372,y:580},{x:62,y:222}
-];
-var HOME={x:280,y:890};
-
-var PATH_CACHE=[];
-var SLOTS=[];
-var EXTRA_SLOTS=[];
-
-function buildPath(){
-  var k=VH/960;
-  var pts=[];
-  for(var i=0;i<BASE_PATH.length;i++){
-    var p=BASE_PATH[i];
-    pts.push({ x:p.x, y:(i===BASE_PATH.length-1?VH-268:p.y*k) });
-  }
-  var len=0;
-  PATH_CACHE=[];
-  for(i=0;i<pts.length;i++){
-    if(i>0) len+=dist(pts[i-1].x,pts[i-1].y,pts[i].x,pts[i].y);
-    PATH_CACHE.push({x:pts[i].x,y:pts[i].y,len:len});
-  }
-  PATH_CACHE.total=len;
-  HOME.y=VH-250;
-  for(i=0;i<SLOTS.length;i++){
-    var b=SLOT_BASE[i];
-    if(b){ SLOTS[i].bx=b.x; SLOTS[i].by=b.y*k; SLOTS[i].dy=b.y*k; }
-  }
-}
-function pathPoint(d){
-  var N=PATH_CACHE;
-  if(!N.length) return {x:0,y:0,ang:Math.PI/2};
-  d=clamp(d,0,N.total);
-  for(var i=1;i<N.length;i++){
-    if(N[i].len>=d){
-      var a=N[i-1], b=N[i];
-      var seg=(b.len-a.len)||1;
-      var t=(d-a.len)/seg;
-      return {
-        x:a.x+(b.x-a.x)*t,
-        y:a.y+(b.y-a.y)*t,
-        ang:Math.atan2(b.y-a.y,b.x-a.x)
-      };
-    }
-  }
-  var l=N[N.length-1];
-  return {x:l.x,y:l.y,ang:Math.PI/2};
-}
-
-function initSlots(){
-  SLOTS=[];
-  for(var i=0;i<SLOT_BASE.length;i++){
-    SLOTS.push({x:SLOT_BASE[i].x,y:SLOT_BASE[i].y,dy:SLOT_BASE[i].y,
-                i:i,plant:null,pulse:0,free:false});
-  }
-}
-
-function layout(){
-  var stageEl=document.getElementById('battle');
-  var rw=Math.max(240, stageEl.clientWidth||window.innerWidth);
-  var rh=Math.max(320, stageEl.clientHeight||window.innerHeight);
-  DPR=Math.min(window.devicePixelRatio||1,2.5);
-
-  VH=clamp(Math.round(VW*(rh/rw)),760,1400);
-  SCALE=Math.min(rw/VW, rh/VH);
-  var w=VW*SCALE, h=VH*SCALE;
-
-  cv.width=Math.max(1,Math.round(w*DPR));
-  cv.height=Math.max(1,Math.round(h*DPR));
-  cv.style.width=Math.round(w)+'px';
-  cv.style.height=Math.round(h)+'px';
-  cv.style.left=Math.round((rw-w)/2)+'px';
-  cv.style.top=Math.round((rh-h)/2)+'px';
-  ctx.setTransform(DPR*SCALE,0,0,DPR*SCALE,0,0);
-
-  buildPath();
-}
-
-/* ================= 游戏状态 ================= */
-var G={
-  running:false, paused:false, over:false, choosing:false,
-  stage:1, wave:1, waveTotal:6,
-  zombies:[], bullets:[], parts:[], rings:[],
-  sun:80, gold:0, hp:5200, hpMax:5200,
-  level:1, exp:0, expNext:20,
-  kills:0, time:0, prog:0, toSpawn:0, spawnT:0, spawned:0,
-  speed:1, shake:0,
-  selected:null, cds:{}, hoverX:null, hoverY:null,
-  refreshLeft:1, abilities:[], dmgTotal:0,
-  showMonster:false, showDamage:false, heroFireT:0,
-  choices:[], _hudT:0
-};
-
-function stageConfig(stage){
-  return {
-    total: 14+stage*6,
-    hpMul: 1+(stage-1)*0.72,
-    wave: Math.min(12,3+Math.floor(stage/2)),
-    interval: Math.max(.42,1.15-stage*0.05)
-  };
-}
-
-/* ================= 战斗流程 ================= */
-function resetGame(){
-  G.running=true;
-  G.paused=false;
-  G.over=false;
-  G.choosing=false;
-  G.stage=1;
-  G.wave=1;
-  G.waveTotal=6;
-  G.zombies=[];
-  G.bullets=[];
-  G.parts=[];
-  G.rings=[];
-  G.sun=80;
-  G.gold=0;
-  G.hp=5200;
-  G.hpMax=5200;
-  G.level=1;
-  G.exp=0;
-  G.expNext=20;
-  G.kills=0;
-  G.time=0;
-  G.prog=0;
-  G.speed=save.speed||1;
-  G.refreshLeft=1;
-  G.abilities=[];
-  G.dmgTotal=0;
-  G.heroFireT=0;
-  G.selected=null;
-  G.cds={};
-  G.hoverX=null;
-  G.hoverY=null;
-  G.shake=0;
-
-  initSlots();
-  var cfg=stageConfig(1);
-  G.spawned=0;
-  G.toSpawn=cfg.total;
-  G.spawnT=1.2;
-  G.waveTotal=cfg.wave;
-
-  document.getElementById('over').classList.add('hide');
-  document.getElementById('choose').classList.add('hide');
-  document.getElementById('result').classList.add('hide');
-  layout();
-  buildDock();
-  updateHud();
-  showPage('battle');
-  toast('点下方卡片选植物，再点地面种下');
-}
-
-function nextStage(){
-  G.stage++;
-  save.bestStage=Math.max(save.bestStage||1,G.stage);
-  persist();
-  var cfg=stageConfig(G.stage);
-  G.spawned=0;
-  G.toSpawn=cfg.total;
-  G.spawnT=1.4;
-  G.wave=G.stage;
-  G.waveTotal=cfg.wave;
-  G.prog=0;
-  G.zombies=[];
-  G.bullets=[];
-  save.diamonds+=9000;
-  save.gold+=300;
-  persist();
-  toast('🎉 进入第 '+G.stage+' 关！💎+9,000  🪙+300');
-  tone(660,.12,'sine',.06);
-  setTimeout(function(){ tone(880,.16,'sine',.06); },110);
-  updateHud();
-}
-
-function gameOver(reason){
-  if(G.over) return;
-  G.over=true;
-  G.running=false;
-  save.bestStage=Math.max(save.bestStage||1,G.stage);
-  persist();
-  document.getElementById('overTtl').textContent=reason||'游戏结束';
-  document.getElementById('overSub').innerHTML=
-    '守到第 <b style="color:#ffd24d">'+G.stage+'</b> 关 · 等级 <b style="color:#a6e83f">'+G.level+'</b><br>'+
-    '击杀 <b style="color:#a6e83f">'+G.kills+'</b> 只僵尸 · 累计伤害 <b style="color:#ffd24d">'+fmt(G.dmgTotal)+'</b><br>'+
-    '历史最高：第 '+(save.bestStage||1)+' 关 · 累计击杀 '+(save.totalKill||0);
-  document.getElementById('over').classList.remove('hide');
-  tone(160,.5,'sawtooth',.08);
-}
-
-/* ================= 选卡 / 种植 ================= */
-function selectCard(id){
-  if(!G.running||G.paused||G.over||G.choosing) return;
-  if(G.selected===id){ G.selected=null; syncDock(); return; }
-  if((G.cds[id]||0)>0) return toast('冷却中，稍等一下');
-  if(G.sun<PMAP[id].cost) return toast('阳光不足，需要 ☀'+PMAP[id].cost);
-  G.selected=id;
-  syncDock();
-  tone(760,.05,'sine',.035);
-}
-function cancelSelect(){
-  G.selected=null;
-  syncDock();
-}
-function buildDock(){
-  var el=document.getElementById('dockList');
-  if(!el) return;
-  el.innerHTML='';
-  for(var i=0;i<PLANTS.length;i++){
-    var p=PLANTS[i];
-    var d=document.createElement('div');
-    d.className='pc';
-    d.setAttribute('data-id',p.id);
-    d.innerHTML=
-      '<span class="e">'+p.emoji+'</span>'+
-      '<div class="n">'+p.name+'</div>'+
-      '<div class="c">☀'+p.cost+'</div>'+
-      '<div class="s">'+new Array(starOf(p.id)+1).join('★')+'</div>'+
-      '<div class="cdbar"><div class="cdfill"></div></div>';
-    (function(pid){
-      d.addEventListener('click',function(){ selectCard(pid); });
-    })(p.id);
-    el.appendChild(d);
-  }
-  syncDock();
-}
-function syncDock(){
-  var el=document.getElementById('dockList');
-  if(el){
-    var nodes=el.children;
-    for(var i=0;i<nodes.length;i++){
-      var d=nodes[i];
-      var id=d.getAttribute('data-id');
-      if(!id) continue;
-      var p=PMAP[id];
-      var cd=G.cds[id]||0;
-      d.classList.toggle('sel',G.selected===id);
-      d.classList.toggle('poor',G.sun<p.cost);
-      var fill=d.querySelector('.cdfill');
-      if(fill) fill.style.width=(cd>0?clamp(cd/(p.cd||1),0,1)*100:0)+'%';
-      var t=d.querySelector('.cdtxt');
-      if(cd>0){
-        if(!t){
-          t=document.createElement('div');
-          t.className='cdtxt';
-          d.appendChild(t);
-        }
-        t.textContent=cd.toFixed(1);
-      }else if(t){
-        d.removeChild(t);
-      }
-    }
-  }
-  var tip=document.getElementById('dockTip');
-  var dc=document.getElementById('dockCancel');
-  var ds=document.getElementById('dockSun');
-  if(G.selected){
-    if(tip){ tip.textContent='已选「'+PMAP[G.selected].name+'」→ 点地面空地种下'; tip.classList.add('act'); }
-    if(dc) dc.style.display='';
-  }else{
-    if(tip){ tip.textContent='点卡片选植物，再点地面种下'; tip.classList.remove('act'); }
-    if(dc) dc.style.display='none';
-  }
-  if(ds) ds.textContent='☀ '+Math.floor(G.sun);
-}
-
-function plantAtPoint(x,y){
-  if(!G.selected) return;
-  var id=G.selected;
-  var def=PMAP[id];
-  if(G.sun<def.cost) return toast('阳光不足，需要 ☀'+def.cost);
-  if((G.cds[id]||0)>0) return toast('冷却中');
-
-  if(x<36||x>VW-36||y<110||y>VH-96) return toast('这里种不了');
-
-  var i,s;
-  for(i=0;i<SLOTS.length;i++){
-    s=SLOTS[i];
-    if(s.plant&&dist(x,y,s.x,s.dy)<46) return toast('这里已经有植物了');
-  }
-
-  var slot=null,bd=56;
-  for(i=0;i<SLOTS.length;i++){
-    s=SLOTS[i];
-    if(s.plant) continue;
-    var d=dist(x,y,s.x,s.dy);
-    if(d<bd){ bd=d; slot=s; }
-  }
-  if(!slot){
-    slot={x:x,y:y,dy:y,i:-1,plant:null,pulse:0,free:true};
-    SLOTS.push(slot);
-  }
-  doPlant(slot,id);
-  cancelSelect();
-}
-
-function doPlant(slot,id){
-  if(!slot) return;
-  var def=PMAP[id];
-  if(!def) return;
-  if(G.sun<def.cost) return toast('阳光不足，需要 ☀'+def.cost);
-  G.sun-=def.cost;
-  G.cds[id]=def.cd||1.2;
-  var st=starOf(id);
-  var baseHp=(def.kind==='wall'?420:150);
-  slot.plant={
-    id:id, def:def, star:st,
-    hp:baseHp*(1+st*0.5),
-    hpMax:baseHp*(1+st*0.5),
-    cd:0, angle:-Math.PI/2, flash:0, bob:rnd(0,6.28),
-    fire:0, kick:0,
-    dmgMul:1+st*0.4, rangeMul:1, rateMul:1
-  };
-  tone(620,.07,'sine',.05);
-  burstAt(slot.x,slot.dy-16,'#b6ff8f',12);
-  G.rings.push({x:slot.x,y:slot.dy,r:0,max:34,life:.3,t:0,color:'#b6ff8f',alive:true});
-  updateHud();
-  syncDock();
-}
-
-/* ================= 刷怪 / 伤害 ================= */
-function pickZombieType(){
-  var s=G.stage;
-  var pool=[['n',10]];
-  if(s>=2) pool.push(['c',7]);
-  if(s>=3) pool.push(['b',5]);
-  if(s>=4) pool.push(['s',4]);
-  if(s>=5) pool.push(['k',3]);
-  if(s>=6) pool.push(['g',1]);
-  var total=0,i;
-  for(i=0;i<pool.length;i++) total+=pool[i][1];
-  var r=Math.random()*total;
-  for(i=0;i<pool.length;i++){
-    r-=pool[i][1];
-    if(r<=0) return pool[i][0];
-  }
-  return 'n';
-}
-function spawnZombie(tid,d){
-  var def=zdef(tid);
-  var hp=def.hp*stageConfig(G.stage).hpMul;
-  G.zombies.push({
-    def:def, id:tid, d:(d==null?0:d), hp:hp, hpMax:hp,
-    spd:def.spd*rnd(.94,1.06), slow:0, poisonT:0, poison:0, stun:0,
-    alive:true, flash:0, wob:rnd(0,6.28), scale:def.scale
-  });
-  G.spawned++;
-}
-function damageZombie(z,dmg,opt){
-  if(!z||!z.alive) return;
-  z.hp-=dmg;
-  z.flash=.12;
-  G.dmgTotal+=dmg;
-  if(opt){
-    if(opt.stun) z.stun=Math.max(z.stun,opt.stun);
-    if(opt.slow) z.slow=Math.max(z.slow,opt.slow);
-    if(opt.poison){ z.poison=opt.poison; z.poisonT=2.8; }
-  }
-  if(z.hp<=0) killZombie(z);
-}
-function killZombie(z){
-  if(!z.alive) return;
-  z.alive=false;
-  G.kills++;
-  save.totalKill=(save.totalKill||0)+1;
-  G.gold+=z.def.gold;
-  save.gold=(save.gold||0)+z.def.gold;
-  G.sun+=(z.def.boss?60:5);
-  G.exp+=(z.def.boss?8:1)+(G.stage>3?1:0);
-  burstAtZ(z,z.def.boss?40:12);
-  tone(rnd(180,260),.05,'triangle',.02);
-  if(G.exp>=G.expNext) levelUp();
-  updateHud();
-}
-function burstAt(x,y,color,n){
-  for(var i=0;i<n;i++){
-    G.parts.push({
-      x:x, y:y, vx:rnd(-170,170), vy:rnd(-210,30),
-      life:rnd(.35,.8), t:0, color:color, r:rnd(2,5.5), g:1
-    });
-  }
-}
-function burstAtZ(z,n){
-  var p=pathPoint(z.d);
-  for(var i=0;i<n;i++){
-    G.parts.push({
-      x:p.x+rnd(-10,10), y:p.y+rnd(-12,12),
-      vx:rnd(-170,170), vy:rnd(-210,30),
-      life:rnd(.35,.8), t:0, color:z.def.color, r:rnd(2,5.5), g:1
-    });
-  }
-}
-
-/* ================= 升级三选一 ================= */
-var ABILITIES=[
-  {id:'sun',     name:'向日葵',  art:'🌻', tag:'新',   desc:'发射一道激光，对沿途敌人造成伤害', on:'tower', pid:'sun',      dmgMul:1,    rangeMul:1,    rateMul:1},
-  {id:'eggplant',name:'茄子炮手',art:'🍆', tag:'新',   desc:'发射一枚电磁炮，爆炸后会短暂麻痹敌人', on:'tower', pid:'eggplant',dmgMul:1.15, rangeMul:1,    rateMul:1},
-  {id:'torch',   name:'火焰树桩',art:'🪵', tag:'新',   desc:'持续喷射火焰，范围灼烧', on:'tower', pid:'torch',    dmgMul:1.1,  rangeMul:1.05, rateMul:1},
-  {id:'dmg',     name:'火力全开',art:'💥', tag:'强化', desc:'所有植物伤害 +28%', on:'global', dmgMul:1.28, rangeMul:1, rateMul:1},
-  {id:'range',   name:'视野扩张',art:'🔭', tag:'强化', desc:'所有植物射程 +22%', on:'global', dmgMul:1, rangeMul:1.22, rateMul:1},
-  {id:'rate',    name:'急速生长',art:'⚡', tag:'强化', desc:'所有植物攻速 +22%', on:'global', dmgMul:1, rangeMul:1, rateMul:.82},
-  {id:'heal',    name:'生生不息',art:'❤️', tag:'强化', desc:'立即恢复 1200 生命，上限 +400', on:'heal'},
-  {id:'sunshine',name:'阳光普照',art:'🌞', tag:'强化', desc:'立即获得 220 阳光', on:'sun'}
-];
-function rollAbilities(n){
-  var pool=ABILITIES.slice(), out=[];
-  for(var i=0;i<n&&pool.length;i++){
-    out.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
-  }
-  return out;
-}
-function levelUp(){
-  G.level++;
-  G.exp=0;
-  G.expNext=Math.round(G.expNext*1.35+6);
-  openChoose();
-}
-function openChoose(){
-  if(!G.running) return;
-  G.choosing=true;
-  G.choices=rollAbilities(3);
-  renderChoices();
-  document.getElementById('refLeft').textContent=G.refreshLeft+'/1';
-  document.getElementById('btnRefresh').style.opacity=(G.refreshLeft>0?'1':'.45');
-  document.getElementById('choose').classList.remove('hide');
-}
-function renderChoices(){
-  var el=document.getElementById('cards');
-  var html='';
-  for(var i=0;i<G.choices.length;i++){
-    var a=G.choices[i];
-    html+='<div class="ability" data-i="'+i+'">'+
-      (a.tag==='新'?'<div class="tag">新</div>':'')+
-      ((a.pid==='sun'||a.pid==='torch')?'<div class="air">可对空</div>':'')+
-      '<div class="head">'+a.name+'</div>'+
-      '<div class="art">'+a.art+'</div>'+
-      '<div class="desc">'+a.desc+'</div>'+
-    '</div>';
-  }
-  el.innerHTML=html;
-  var nodes=el.querySelectorAll('.ability');
-  for(var j=0;j<nodes.length;j++){
-    (function(node){
-      node.addEventListener('click',function(){
-        applyAbility(G.choices[parseInt(node.getAttribute('data-i'),10)]);
-      });
-    })(nodes[j]);
-  }
-}
-function applyAbility(a){
-  if(!a) return;
-  G.abilities.push(a.id);
-  if(a.on==='tower'){
-    var empty=null;
-    for(var i=0;i<SLOTS.length;i++){
-      if(!SLOTS[i].plant){ empty=SLOTS[i]; break; }
-    }
-    if(!empty){
-      empty={x:VW*0.5,y:VH*0.5,dy:VH*0.5,i:-1,plant:null,pulse:0,free:true};
-      SLOTS.push(empty);
-    }
-    doPlant(empty,a.pid);
-  }else if(a.on==='global'){
-    for(var j=0;j<SLOTS.length;j++){
-      var p=SLOTS[j].plant;
-      if(!p) continue;
-      p.dmgMul*=a.dmgMul;
-      p.rangeMul*=a.rangeMul;
-      p.rateMul*=a.rateMul;
-    }
-  }else if(a.on==='heal'){
-    G.hpMax+=400;
-    G.hp=Math.min(G.hpMax,G.hp+1200);
-  }else if(a.on==='sun'){
-    G.sun+=220;
-  }
-  G.choosing=false;
-  document.getElementById('choose').classList.add('hide');
-  updateHud();
-  syncDock();
-  toast('获得能力：'+a.name);
-  tone(880,.09,'sine',.05);
-}
-
-/* ================= 主循环 ================= */
-var lastT=0;
-function loop(ts){
-  requestAnimationFrame(loop);
-  var t=ts/1000;
-  var dt=lastT?(t-lastT):0;
-  lastT=t;
-  if(dt>0.05) dt=0.05;
-  if(G.running&&!G.paused&&!G.over&&!G.choosing) step(dt*G.speed);
-  draw();
-}
-
-function step(dt){
-  G.time+=dt;
-  if(G.shake>0) G.shake=Math.max(0,G.shake-dt*46);
-
-  var id;
-  for(id in G.cds){
-    if(G.cds[id]>0) G.cds[id]=Math.max(0,G.cds[id]-dt);
-  }
-
-  /* 刷怪 */
-  if(G.toSpawn>0&&G.running){
-    G.spawnT-=dt;
-    if(G.spawnT<=0){
-      spawnZombie(pickZombieType());
-      G.toSpawn--;
-      G.spawnT=stageConfig(G.stage).interval*rnd(.7,1.3);
-    }
-  }
-
-  /* 英雄自动开火 */
-  G.heroFireT-=dt;
-  if(G.heroFireT<=0){
-    var tz=null,bd=1e9,tp=null,i,z0,p0,d0;
-    for(i=0;i<G.zombies.length;i++){
-      z0=G.zombies[i];
-      if(!z0.alive) continue;
-      p0=pathPoint(z0.d);
-      d0=dist(p0.x,p0.y,HOME.x,HOME.y-34);
-      if(d0<bd){ bd=d0; tz=z0; tp=p0; }
-    }
-    if(tz&&bd<440){
-      G.heroFireT=.34;
-      var ang0=Math.atan2(tp.y-(HOME.y-44),tp.x-HOME.x);
-      G.bullets.push({
-        x:HOME.x,y:HOME.y-44,
-        vx:Math.cos(ang0)*620,vy:Math.sin(ang0)*620,
-        dmg:16+G.level*3,kind:'hero',color:'#ffd24d',
-        alive:true,life:1.1,r:6,ang:ang0
-      });
-      tone(520,.03,'square',.015);
-    }
-  }
-
-  /* 塔攻击 */
-  for(var si=0;si<SLOTS.length;si++){
-    var s=SLOTS[si];
-    if(s.pulse>0) s.pulse-=dt;
-    var tw=s.plant;
-    if(!tw) continue;
-    if(tw.flash>0) tw.flash-=dt;
-    if(tw.fire>0) tw.fire-=dt*4;
-    if(tw.kick>0) tw.kick-=dt*4;
-    if(tw.def.kind==='wall') continue;
-    tw.cd-=dt;
-    if(tw.cd>0) continue;
-
-    var range=tw.def.range*(tw.rangeMul||1);
-    var target=null,minD=1e9,tpos=null,k,zz,pz,dz;
-    for(k=0;k<G.zombies.length;k++){
-      zz=G.zombies[k];
-      if(!zz.alive) continue;
-      pz=pathPoint(zz.d);
-      dz=dist(pz.x,pz.y,s.x,s.dy-14);
-      if(dz<range&&dz<minD){ minD=dz; target=zz; tpos=pz; }
-    }
-    if(!target) continue;
-
-    tw.cd=tw.def.rate*(tw.rateMul||1);
-    tw.angle=Math.atan2(tpos.y-(s.dy-14),tpos.x-s.x);
-    tw.fire=1;
-    tw.kick=1;
-
-    var dmg=tw.def.dmg*(tw.dmgMul||1)*(1+G.level*0.06);
-    var def=tw.def;
-
-    if(def.kind==='shot'){
-      G.bullets.push({
-        x:s.x+Math.cos(tw.angle)*16, y:s.dy-14+Math.sin(tw.angle)*16,
-        vx:Math.cos(tw.angle)*430, vy:Math.sin(tw.angle)*430,
-        dmg:dmg,kind:'shot',color:def.color,
-        slow:def.slow||0,poison:def.poison||0,
-        alive:true,life:1.4,r:5,ang:tw.angle
-      });
-      tone(680,.025,'square',.012);
-    }else if(def.kind==='beam'){
-      var len=range*1.35;
-      var ex=s.x+Math.cos(tw.angle)*len, ey=s.dy-14+Math.sin(tw.angle)*len;
-      G.bullets.push({laser:1,x1:s.x,y1:s.dy-14,x2:ex,y2:ey,t:0,life:.16,color:def.color,alive:true});
-      for(var m=0;m<G.zombies.length;m++){
-        var zb=G.zombies[m];
-        if(!zb.alive) continue;
-        var pb=pathPoint(zb.d);
-        if(pointSegDist(pb.x,pb.y,s.x,s.dy-14,ex,ey)<26) damageZombie(zb,dmg,{});
-      }
-      tone(900,.05,'sawtooth',.016);
-    }else if(def.kind==='flame'){
-      var flen=range*0.95;
-      for(var fi=0;fi<4;fi++){
-        var fa=tw.angle+rnd(-.24,.24);
-        G.bullets.push({
-          x:s.x,y:s.dy-14,
-          vx:Math.cos(fa)*rnd(230,320),vy:Math.sin(fa)*rnd(230,320),
-          dmg:dmg*.45,kind:'flame',color:'#ff8a2b',
-          alive:true,life:.42,r:rnd(5,9),ang:fa
-        });
-      }
-      for(var n2=0;n2<G.zombies.length;n2++){
-        var zf=G.zombies[n2];
-        if(!zf.alive) continue;
-        var pf=pathPoint(zf.d);
-        var df=dist(pf.x,pf.y,s.x,s.dy-14);
-        if(df<flen&&Math.abs(angDiff(Math.atan2(pf.y-(s.dy-14),pf.x-s.x),tw.angle))<0.5){
-          damageZombie(zf,dmg*dt*2.4,{});
-        }
-      }
-      tone(220,.04,'sawtooth',.012);
-    }else if(def.kind==='chain'){
-      var cur=target,used=[target];
-      damageZombie(cur,dmg,{});
-      for(var ci=1;ci<3;ci++){
-        var nx=null,nd=1e9,np=null;
-        var cp=pathPoint(cur.d);
-        for(var q=0;q<G.zombies.length;q++){
-          var zc=G.zombies[q];
-          if(!zc.alive||used.indexOf(zc)>=0) continue;
-          var pc=pathPoint(zc.d);
-          var dc=dist(pc.x,pc.y,cp.x,cp.y);
-          if(dc<150&&dc<nd){ nd=dc; nx=zc; np=pc; }
-        }
-        if(!nx) break;
-        G.bullets.push({laser:1,x1:cp.x,y1:cp.y,x2:np.x,y2:np.y,t:0,life:.14,color:'#c9b3ff',alive:true});
-        damageZombie(nx,dmg*.75,{});
-        used.push(nx);
-        cur=nx;
-      }
-      tone(1100,.05,'square',.014);
-    }else if(def.kind==='shell'){
-      G.bullets.push({
-        x:s.x,y:s.dy-14,target:target,dmg:dmg,kind:'shell',color:def.color,
-        alive:true,life:2.0,r:8,ang:tw.angle,speed:380,tx:tpos.x,ty:tpos.y,stun:.7
-      });
-      tone(300,.06,'square',.02);
-    }else if(def.kind==='bite'){
-      damageZombie(target,dmg,{});
-      burstAt(tpos.x,tpos.y-24,'#b6ff8f',8);
-      tone(420,.08,'sawtooth',.03);
-    }else if(def.kind==='boom'){
-      s.plant=null;
-      G.rings.push({x:s.x,y:s.dy-10,r:0,max:def.range,life:.4,t:0,color:'#ff8a5a',alive:true});
-      for(var r1=0;r1<G.zombies.length;r1++){
-        var zr=G.zombies[r1];
-        if(!zr.alive) continue;
-        var pr=pathPoint(zr.d);
-        if(dist(pr.x,pr.y,s.x,s.dy)<def.range) damageZombie(zr,dmg*3,{});
-      }
-      G.shake=8;
-      tone(90,.3,'sawtooth',.09);
-    }
-  }
-
-  /* 子弹 */
-  for(var bi=0;bi<G.bullets.length;bi++){
-    var b=G.bullets[bi];
-    if(!b.alive) continue;
-    if(b.laser){ b.t+=dt; if(b.t>b.life) b.alive=false; continue; }
-    if(b.kind==='shell'){
-      var stp=(b.target&&b.target.alive)?pathPoint(b.target.d):{x:b.tx,y:b.ty};
-      var sa=Math.atan2(stp.y-b.y,stp.x-b.x);
-      b.x+=Math.cos(sa)*b.speed*dt;
-      b.y+=Math.sin(sa)*b.speed*dt;
-      b.ang=sa;
-      b.life-=dt;
-      if(dist(b.x,b.y,stp.x,stp.y)<24||b.life<=0){
-        b.alive=false;
-        G.rings.push({x:b.x,y:b.y,r:0,max:72,life:.32,t:0,color:'#c9a8ff',alive:true});
-        for(var s1=0;s1<G.zombies.length;s1++){
-          var zs1=G.zombies[s1];
-          if(!zs1.alive) continue;
-          var ps1=pathPoint(zs1.d);
-          if(dist(ps1.x,ps1.y,b.x,b.y)<74) damageZombie(zs1,b.dmg,{stun:b.stun});
-        }
-        tone(160,.14,'square',.04);
-      }
-      continue;
-    }
-    b.x+=b.vx*dt;
-    b.y+=b.vy*dt;
-    b.life-=dt;
-    if(b.life<=0||b.x<-40||b.x>VW+40||b.y<-40||b.y>VH+40){ b.alive=false; continue; }
-    var hit=null;
-    for(var h1=0;h1<G.zombies.length;h1++){
-      var zh=G.zombies[h1];
-      if(!zh.alive) continue;
-      var ph=pathPoint(zh.d);
-      if(dist(ph.x,ph.y,b.x,b.y)<22*zh.scale){ hit=zh; break; }
-    }
-    if(hit){
-      damageZombie(hit,b.dmg,{slow:b.slow,poison:b.poison});
-      burstAt(b.x,b.y,b.color||'#ffd24d',4);
-      b.alive=false;
-    }
-  }
-  G.bullets=G.bullets.filter(function(x){ return x.alive; });
-
-  /* 僵尸前进 */
-  for(var zi2=0;zi2<G.zombies.length;zi2++){
-    var z=G.zombies[zi2];
-    if(!z.alive) continue;
-    if(z.flash>0) z.flash-=dt;
-    if(z.stun>0){ z.stun-=dt; continue; }
-    if(z.slow>0) z.slow-=dt;
-    if(z.poisonT>0){
-      z.poisonT-=dt;
-      z.hp-=z.poison*dt;
-      if(z.hp<=0){ killZombie(z); continue; }
-    }
-    z.d+=z.spd*(z.slow>0?0.5:1)*dt;
-    z.wob+=dt*6;
-    if(z.d>=PATH_CACHE.total-6){
-      z.alive=false;
-      G.hp-=z.def.dmg;
-      G.shake=10;
-      tone(120,.2,'sawtooth',.07);
-      updateHud();
-      if(G.hp<=0){ G.hp=0; updateHud(); gameOver('家被攻破了'); return; }
-    }
-  }
-  G.zombies=G.zombies.filter(function(x){ return x.alive; });
-
-  /* 进度 */
-  var cfg=stageConfig(G.stage);
-  G.prog=clamp((cfg.total-G.toSpawn)/Math.max(1,cfg.total),0,1);
-  if(G.toSpawn<=0&&G.zombies.length===0) nextStage();
-
-  /* 特效 */
-  for(var pi=0;pi<G.parts.length;pi++){
-    var pt=G.parts[pi];
-    pt.t+=dt;
-    pt.x+=pt.vx*dt;
-    pt.y+=pt.vy*dt;
-    pt.vy+=(pt.g||1)*380*dt;
-    if(pt.t>pt.life) pt.alive=false;
-  }
-  G.parts=G.parts.filter(function(p){ return p.alive!==false&&p.t<=p.life; });
-  for(var ri=0;ri<G.rings.length;ri++){
-    var rr=G.rings[ri];
-    rr.t+=dt;
-    rr.r=rr.max*(rr.t/rr.life);
-    if(rr.t>=rr.life) rr.alive=false;
-  }
-  G.rings=G.rings.filter(function(r){ return r.alive!==false; });
-
-  G._hudT+=dt;
-  if(G._hudT>0.25){ G._hudT=0; updateHud(); }
-}
-
-function angDiff(a,b){
-  var d=a-b;
-  while(d>Math.PI) d-=Math.PI*2;
-  while(d<-Math.PI) d+=Math.PI*2;
-  return d;
-}
-function pointSegDist(px,py,x1,y1,x2,y2){
-  var dx=x2-x1, dy=y2-y1;
-  var L=dx*dx+dy*dy;
-  var t=L>0?((px-x1)*dx+(py-y1)*dy)/L:0;
-  t=clamp(t,0,1);
-  return Math.hypot(px-(x1+dx*t),py-(y1+dy*t));
-}
-
-/* ================= 绘制 ================= */
-function roundRect(x,y,w,h,r){
-  ctx.beginPath();
-  if(ctx.roundRect){ ctx.roundRect(x,y,w,h,r); return; }
-  ctx.moveTo(x+r,y);
-  ctx.arcTo(x+w,y,x+w,y+h,r);
-  ctx.arcTo(x+w,y+h,x,y+h,r);
-  ctx.arcTo(x,y+h,x,y,r);
-  ctx.arcTo(x,y,x+w,y,r);
-  ctx.closePath();
-}
-
-function draw(){
-  ctx.clearRect(0,0,VW,VH);
-  ctx.save();
-  if(G.shake>0) ctx.translate(rnd(-G.shake,G.shake)*.3,rnd(-G.shake,G.shake)*.3);
-
-  drawGround();
-  drawPathRoad();
-  drawHomeBase();
-  drawRangeHint();
-  drawSlots();
-
-  var zs=G.zombies.slice().sort(function(a,b){ return pathPoint(a.d).y-pathPoint(b.d).y; });
-  var i;
-  for(i=0;i<zs.length;i++){
-    if(pathPoint(zs[i].d).y<HOME.y-10) drawZombie(zs[i]);
-  }
-  drawHero();
-  for(i=0;i<zs.length;i++){
-    if(pathPoint(zs[i].d).y>=HOME.y-10) drawZombie(zs[i]);
-  }
-  for(i=0;i<G.bullets.length;i++) drawBullet(G.bullets[i]);
-
-  for(i=0;i<G.parts.length;i++){
-    var p=G.parts[i];
-    var a=1-p.t/p.life;
-    ctx.globalAlpha=clamp(a,0,1);
-    ctx.fillStyle=p.color;
-    ctx.beginPath();
-    ctx.arc(p.x,p.y,p.r*(.4+a*.6),0,Math.PI*2);
-    ctx.fill();
-  }
-  ctx.globalAlpha=1;
-
-  for(i=0;i<G.rings.length;i++){
-    var r=G.rings[i];
-    ctx.globalAlpha=clamp(1-r.t/r.life,0,1)*.85;
-    ctx.strokeStyle=r.color;
-    ctx.lineWidth=4;
-    ctx.beginPath();
-    ctx.arc(r.x,r.y,r.r,0,Math.PI*2);
-    ctx.stroke();
-  }
-  ctx.globalAlpha=1;
-
-  if(G.showDamage){
-    ctx.font='bold 12px system-ui';
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.fillStyle='#ff9a5a';
-    for(i=0;i<G.zombies.length;i++){
-      var zp=pathPoint(G.zombies[i].d);
-      ctx.fillText(Math.round(G.zombies[i].hp),zp.x,zp.y-48*G.zombies[i].scale);
-    }
-  }
-  if(G.showMonster){
-    ctx.fillStyle='rgba(10,6,2,.92)';
-    ctx.strokeStyle='rgba(255,214,120,.45)';
-    ctx.lineWidth=1.5;
-    roundRect(66,150,158,76,12);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle='#ffe6a8';
-    ctx.font='bold 11px system-ui';
-    ctx.textAlign='left';
-    ctx.textBaseline='top';
-    ctx.fillText('场上僵尸  '+G.zombies.length,76,160);
-    ctx.fillText('待刷新    '+G.toSpawn,76,178);
-    ctx.fillText('关卡      第'+G.stage+'关',76,196);
-  }
-  if(G.paused){
-    ctx.fillStyle='rgba(0,0,0,.64)';
-    ctx.fillRect(0,0,VW,VH);
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.font='bold 26px system-ui';
-    ctx.fillStyle='#ffe6a8';
-    ctx.fillText('已暂停',VW/2,VH/2);
-  }
-  ctx.restore();
-}
-
-function drawGround(){
-  var g=ctx.createLinearGradient(0,0,0,VH);
-  g.addColorStop(0,'#4a2352');
-  g.addColorStop(.45,'#33183f');
-  g.addColorStop(1,'#1d0d28');
-  ctx.fillStyle=g;
-  ctx.fillRect(0,0,VW,VH);
-
-  for(var i=0;i<70;i++){
-    var x=(i*97+31)%VW, y=(i*163+47)%VH;
-    var r=18+((i*29)%46);
-    ctx.globalAlpha=.10;
-    ctx.fillStyle=(i%3===0?'#7d3a8a':(i%3===1?'#2f6b3a':'#552a60'));
-    ctx.beginPath();
-    ctx.ellipse(x,y,r,r*.62,0,0,Math.PI*2);
-    ctx.fill();
-  }
-  ctx.globalAlpha=1;
-
-  var deco=[[36,210,1],[500,330,.85],[34,720,1.05],[502,720,.95],[64,540,.72],[468,140,.88]];
-  for(var d1=0;d1<deco.length;d1++){
-    var dx=deco[d1][0], dy=deco[d1][1], ds=deco[d1][2];
-    ctx.fillStyle='#3d2b50';
-    ctx.beginPath();
-    ctx.moveTo(dx,dy-34*ds);
-    ctx.lineTo(dx+16*ds,dy);
-    ctx.lineTo(dx-16*ds,dy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle='rgba(190,150,230,.42)';
-    ctx.lineWidth=1.5;
-    ctx.stroke();
-  }
-  ctx.lineCap='round';
-  for(var i2=0;i2<20;i2++){
-    var gx=(i2*61+13)%VW, gy=(i2*127+31)%VH;
-    ctx.strokeStyle='rgba(90,220,200,.42)';
-    ctx.lineWidth=2.5;
-    for(var j=0;j<3;j++){
-      ctx.beginPath();
-      ctx.moveTo(gx+j*4,gy);
-      ctx.quadraticCurveTo(gx+j*4+3,gy-10,gx+j*4-2,gy-18);
-      ctx.stroke();
-    }
-  }
-}
-
-function strokePolyline(){
-  var N=PATH_CACHE;
-  if(!N.length) return;
-  ctx.beginPath();
-  ctx.moveTo(N[0].x,N[0].y);
-  for(var i=1;i<N.length;i++) ctx.lineTo(N[i].x,N[i].y);
-  ctx.stroke();
-}
-function drawPathRoad(){
-  ctx.lineJoin='round';
-  ctx.lineCap='round';
-  ctx.strokeStyle='#281530';
-  ctx.lineWidth=PATH_W+16;
-  strokePolyline();
-
-  var pg=ctx.createLinearGradient(0,0,0,VH);
-  pg.addColorStop(0,'#a87070');
-  pg.addColorStop(.5,'#8f5a66');
-  pg.addColorStop(1,'#7d4a55');
-  ctx.strokeStyle=pg;
-  ctx.lineWidth=PATH_W;
-  strokePolyline();
-
-  ctx.save();
-  ctx.globalAlpha=.09;
-  ctx.strokeStyle='#fff';
-  ctx.lineWidth=2;
-  for(var dd=0;dd<PATH_CACHE.total;dd+=46){
-    var p=pathPoint(dd);
-    ctx.beginPath();
-    ctx.arc(p.x,p.y,rnd(6,16),0,Math.PI*2);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawHomeBase(){
-  var x=HOME.x, y=HOME.y;
-  ctx.fillStyle='#2b2036';
-  ctx.beginPath();
-  ctx.ellipse(x,y+26,86,34,0,0,Math.PI*2);
-  ctx.fill();
-  ctx.fillStyle='#3b2d4a';
-  ctx.beginPath();
-  ctx.ellipse(x,y+18,76,28,0,0,Math.PI*2);
-  ctx.fill();
-  ctx.fillStyle='#4a7a34';
-  ctx.beginPath();
-  ctx.ellipse(x,y+10,62,22,0,0,Math.PI*2);
-  ctx.fill();
-  ctx.fillStyle='#5d9440';
-  ctx.beginPath();
-  ctx.ellipse(x,y+6,54,18,0,0,Math.PI*2);
-  ctx.fill();
-
-  ctx.strokeStyle='#39642a';
-  ctx.lineWidth=6;
-  ctx.lineCap='round';
-  ctx.beginPath();
-  ctx.ellipse(x,y+8,66,24,0,Math.PI*.95,Math.PI*2.05);
-  ctx.stroke();
-  ctx.strokeStyle='#4f8a35';
-  ctx.lineWidth=3;
-  ctx.beginPath();
-  ctx.ellipse(x,y+6,66,24,0,Math.PI*.95,Math.PI*2.05);
-  ctx.stroke();
-
-  for(var i=-1;i<=1;i++){
-    ctx.fillStyle=(i===0?'#79a94c':'#6b9a42');
-    roundRect(x+i*34-15,y-14,30,20,4);
-    ctx.fill();
-    ctx.strokeStyle='rgba(0,0,0,.25)';
-    ctx.lineWidth=1.4;
-    ctx.stroke();
-  }
-}
-
-function drawRangeHint(){
-  if(!G.selected) return;
-  var def=PMAP[G.selected];
-  if(!def) return;
-  var cx=(G.hoverX==null?HOME.x:G.hoverX);
-  var cy=(G.hoverY==null?(HOME.y-170):G.hoverY);
-  var r=(def.kind==='wall'?64:(def.range||150));
-
-  ctx.save();
-  ctx.globalAlpha=.24+.09*Math.sin(G.time*5);
-  ctx.strokeStyle='#a6e83f';
-  ctx.lineWidth=2;
-  ctx.setLineDash([8,8]);
-  ctx.beginPath();
-  ctx.arc(cx,cy-14,r,0,Math.PI*2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.globalAlpha=.06;
-  ctx.fillStyle='#a6e83f';
-  ctx.beginPath();
-  ctx.arc(cx,cy-14,r,0,Math.PI*2);
-  ctx.fill();
-
-  ctx.globalAlpha=.9;
-  ctx.strokeStyle='#eafff0';
-  ctx.lineWidth=2;
-  ctx.beginPath();
-  ctx.arc(cx,cy,12,0,Math.PI*2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx-18,cy); ctx.lineTo(cx-6,cy);
-  ctx.moveTo(cx+6,cy);  ctx.lineTo(cx+18,cy);
-  ctx.moveTo(cx,cy-18); ctx.lineTo(cx,cy-6);
-  ctx.moveTo(cx,cy+6);  ctx.lineTo(cx,cy+18);
-  ctx.stroke();
-
-  ctx.globalAlpha=.6;
-  ctx.font='30px "Apple Color Emoji","Segoe UI Emoji",serif';
-  ctx.textAlign='center';
-  ctx.textBaseline='middle';
-  ctx.fillText(def.emoji,cx,cy-20);
-  ctx.restore();
-}
-
-function drawSlots(){
-  for(var i=0;i<SLOTS.length;i++){
-    var s=SLOTS[i];
-    if(s.plant){ drawTower(s); continue; }
-    if(s.free) continue;
-    var hot=!!G.selected;
-    var pulse=hot?(1.05+Math.sin(G.time*8)*.05):(s.pulse>0?(1+Math.sin(G.time*16)*.06):1);
-    ctx.save();
-    ctx.translate(s.x,s.dy);
-    ctx.scale(pulse,pulse);
-    ctx.beginPath();
-    ctx.ellipse(0,6,26,10,0,0,Math.PI*2);
-    ctx.fillStyle='rgba(0,0,0,.42)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(0,2,25,10,0,0,Math.PI*2);
-    ctx.fillStyle='#8a5f36';
-    ctx.fill();
-    ctx.strokeStyle='#5a3a1c';
-    ctx.lineWidth=2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(0,-1,19,7,0,0,Math.PI*2);
-    ctx.fillStyle='#4a2e16';
-    ctx.fill();
-    ctx.strokeStyle='#5ec24a';
-    ctx.lineWidth=2.6;
-    ctx.lineCap='round';
-    ctx.beginPath();
-    ctx.moveTo(0,-2);
-    ctx.lineTo(0,-13);
-    ctx.stroke();
-    ctx.fillStyle='#7ee055';
-    ctx.beginPath();
-    ctx.ellipse(-5,-14,5.2,3.4,-.5,0,Math.PI*2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(5,-16,5.2,3.4,.5,0,Math.PI*2);
-    ctx.fill();
-    ctx.globalAlpha=(hot?.85:.32)+.22*Math.sin(G.time*4+i);
-    ctx.strokeStyle=(hot?'#a6e83f':'#ffe6a8');
-    ctx.lineWidth=(hot?3:2);
-    ctx.beginPath();
-    ctx.ellipse(0,0,29,12,0,0,Math.PI*2);
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
-function drawTower(s){
-  var t=s.plant;
-  if(!t) return;
-  ctx.save();
-  ctx.translate(s.x,s.dy);
-  ctx.beginPath();
-  ctx.ellipse(0,6,25,10,0,0,Math.PI*2);
-  ctx.fillStyle='rgba(0,0,0,.4)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(0,2,24,9,0,0,Math.PI*2);
-  ctx.fillStyle='#8a5f36';
-  ctx.fill();
-  ctx.strokeStyle='#5a3a1c';
-  ctx.lineWidth=1.8;
-  ctx.stroke();
-
-  var bob=Math.sin(G.time*2.4+t.bob)*1.6;
-  ctx.translate(0,bob);
-  if(t.flash>0){
-    ctx.beginPath();
-    ctx.arc(0,-16,26,0,Math.PI*2);
-    ctx.fillStyle='rgba(255,255,255,.3)';
-    ctx.fill();
-  }
-  var kick=t.kick||0;
-  if(kick>0) ctx.translate(-Math.cos(t.angle)*kick*3,-Math.sin(t.angle)*kick*3);
-  var turn=(t.def.kind==='shot'||t.def.kind==='shell'||t.def.kind==='beam')?t.angle*0.16:0;
-  ctx.rotate(turn);
-  ctx.font='30px "Apple Color Emoji","Segoe UI Emoji",serif';
-  ctx.textAlign='center';
-  ctx.textBaseline='middle';
-  ctx.fillText(t.def.emoji,0,-16);
-
-  if(t.fire>0){
-    var fx=Math.cos(t.angle)*16, fy=-16+Math.sin(t.angle)*16;
-    ctx.globalAlpha=clamp(t.fire,0,1);
-    var fg=ctx.createRadialGradient(fx,fy,1,fx,fy,14);
-    fg.addColorStop(0,'#fff8d0');
-    fg.addColorStop(.45,t.def.color);
-    fg.addColorStop(1,'rgba(255,180,60,0)');
-    ctx.fillStyle=fg;
-    ctx.beginPath();
-    ctx.arc(fx,fy,14,0,Math.PI*2);
-    ctx.fill();
-    ctx.globalAlpha=1;
-  }
-  ctx.restore();
-
-  if(t.hp<t.hpMax-1){
-    var w=34;
-    var r=clamp(t.hp/t.hpMax,0,1);
-    ctx.fillStyle='rgba(0,0,0,.62)';
-    roundRect(s.x-w/2,s.dy-44,w,5,2.5);
-    ctx.fill();
-    ctx.fillStyle=(r>.5?'#8cf59a':'#ffd24d');
-    roundRect(s.x-w/2,s.dy-44,w*r,5,2.5);
-    ctx.fill();
-  }
-  if(t.star>0){
-    ctx.font='8px system-ui';
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.fillStyle='#ffd24d';
-    ctx.fillText(new Array(t.star+1).join('★'),s.x,s.dy+22);
-  }
-}
-
-function drawHero(){
-  var x=HOME.x, y=HOME.y-10;
-  var bob=Math.sin(G.time*3)*1.6;
-  ctx.save();
-  ctx.translate(x,y+bob);
-
-  ctx.beginPath();
-  ctx.ellipse(0,22,20,7,0,0,Math.PI*2);
-  ctx.fillStyle='rgba(0,0,0,.45)';
-  ctx.fill();
-
-  ctx.strokeStyle='#3f6b2a';
-  ctx.lineWidth=8;
-  ctx.lineCap='round';
-  ctx.beginPath(); ctx.moveTo(-5,6); ctx.lineTo(-8,20); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(6,6);  ctx.lineTo(9,20); ctx.stroke();
-  ctx.fillStyle='#6b3f1e';
-  ctx.beginPath(); ctx.ellipse(-9,21,7,4,0,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(10,21,7,4,0,0,Math.PI*2); ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(-12,-12);
-  ctx.quadraticCurveTo(-15,4,-11,12);
-  ctx.lineTo(11,12);
-  ctx.quadraticCurveTo(15,4,12,-12);
-  ctx.closePath();
-  ctx.fillStyle='#4f9c3a';
-  ctx.fill();
-  ctx.strokeStyle='#2f6b22';
-  ctx.lineWidth=1.6;
-  ctx.stroke();
-  ctx.fillStyle='#8a5a1e';
-  ctx.fillRect(-12,0,24,6);
-  ctx.fillStyle='#7ec24f';
-  roundRect(-8,-10,16,10,3);
-  ctx.fill();
-
-  ctx.strokeStyle='#f0c9a0';
-  ctx.lineWidth=6;
-  ctx.beginPath(); ctx.moveTo(9,-9); ctx.lineTo(18,-15); ctx.stroke();
-
-  ctx.save();
-  ctx.translate(18,-17);
-  ctx.rotate(-0.5);
-  ctx.fillStyle='#6a6a74';
-  roundRect(-3,-3,22,6,2);
-  ctx.fill();
-  ctx.fillStyle='#3a3a44';
-  roundRect(14,-4,10,8,2);
-  ctx.fill();
-  var fl=G.time*18;
-  for(var i=0;i<4;i++){
-    ctx.globalAlpha=.75-i*.15;
-    ctx.fillStyle=(i<2?'#fff2a0':'#ff9a2b');
-    ctx.beginPath();
-    ctx.arc(24+i*7,Math.sin(fl+i)*2,7-i*1.3,0,Math.PI*2);
-    ctx.fill();
-  }
-  ctx.globalAlpha=1;
-  ctx.restore();
-
-  ctx.beginPath();
-  ctx.arc(1,-24,12,0,Math.PI*2);
-  ctx.fillStyle='#f7d2a8';
-  ctx.fill();
-  ctx.strokeStyle='#d9a97c';
-  ctx.lineWidth=1.2;
-  ctx.stroke();
-  ctx.fillStyle='#2b1c0e';
-  ctx.beginPath(); ctx.arc(5,-26,2.2,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(10,-26,2,0,Math.PI*2); ctx.fill();
-  ctx.strokeStyle='#8a4a2c';
-  ctx.lineWidth=1.4;
-  ctx.beginPath(); ctx.arc(7,-19,3,.15*Math.PI,.85*Math.PI); ctx.stroke();
-  ctx.fillStyle='#f2c94c';
-  ctx.beginPath();
-  ctx.moveTo(-11,-24);
-  ctx.quadraticCurveTo(-12,-41,2,-41);
-  ctx.quadraticCurveTo(14,-41,13,-24);
-  ctx.quadraticCurveTo(9,-32,2,-31);
-  ctx.quadraticCurveTo(-5,-32,-11,-24);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle='#4f9c3a';
-  ctx.beginPath();
-  ctx.ellipse(-9,-32,7,4,-.5,0,Math.PI*2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawZombie(z){
-  var p=pathPoint(z.d);
-  var sc=z.scale;
-  var bob=Math.sin(z.wob)*2;
-  ctx.save();
-  ctx.translate(p.x,p.y+bob);
-  ctx.scale(sc,sc);
-
-  ctx.beginPath();
-  ctx.ellipse(0,10,18,6.5,0,0,Math.PI*2);
-  ctx.fillStyle='rgba(0,0,0,.4)';
-  ctx.fill();
-
-  var sw=Math.sin(z.wob)*3;
-  ctx.strokeStyle='#3d5a2e';
-  ctx.lineWidth=6;
-  ctx.lineCap='round';
-  ctx.beginPath(); ctx.moveTo(-4,0); ctx.lineTo(-7+sw,10); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(4,0);  ctx.lineTo(7-sw,10); ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(-10,-22);
-  ctx.quadraticCurveTo(-13,-8,-9,0);
-  ctx.lineTo(9,0);
-  ctx.quadraticCurveTo(13,-8,10,-22);
-  ctx.closePath();
-  ctx.fillStyle='#4a6b8a';
-  ctx.fill();
-  ctx.strokeStyle='#2e4257';
-  ctx.lineWidth=1.4;
-  ctx.stroke();
-  ctx.fillStyle='rgba(0,0,0,.3)';
-  ctx.beginPath(); ctx.arc(-3,-12,2.6,0,Math.PI*2); ctx.fill();
-
-  ctx.strokeStyle=z.def.color;
-  ctx.lineWidth=5;
-  ctx.beginPath(); ctx.moveTo(-9,-18); ctx.lineTo(-16,-10+sw); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(9,-18);  ctx.lineTo(16,-10-sw); ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(0,-32,11,0,Math.PI*2);
-  ctx.fillStyle=z.def.color;
-  ctx.fill();
-  ctx.strokeStyle='rgba(0,0,0,.32)';
-  ctx.lineWidth=1.3;
-  ctx.stroke();
-  ctx.fillStyle='#1c2b12';
-  ctx.beginPath(); ctx.arc(-4,-34,2.4,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(4,-34,2.4,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#ff3b2f';
-  ctx.beginPath(); ctx.arc(-4,-34,1.1,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(4,-34,1.1,0,Math.PI*2); ctx.fill();
-  ctx.strokeStyle='#3a1010';
-  ctx.lineWidth=1.5;
-  ctx.beginPath(); ctx.moveTo(-4,-27); ctx.lineTo(4,-27); ctx.stroke();
-  ctx.fillStyle='#f4f0e0';
-  ctx.fillRect(-3,-29,2,2.8);
-  ctx.fillRect(1,-29,2,2.8);
-
-  if(z.id==='c'){
-    ctx.beginPath();
-    ctx.moveTo(-9,-40); ctx.lineTo(9,-40); ctx.lineTo(6,-54); ctx.lineTo(-6,-54);
-    ctx.closePath();
-    ctx.fillStyle='#e07b1f';
-    ctx.fill();
-    ctx.fillStyle='#fff3e0';
-    ctx.fillRect(-7,-48,14,3);
-  }
-  if(z.id==='b'){
-    ctx.beginPath();
-    ctx.ellipse(0,-44,10,11,0,0,Math.PI*2);
-    ctx.fillStyle='#94a3b3';
-    ctx.fill();
-    ctx.strokeStyle='#5d6b7a';
-    ctx.lineWidth=1.6;
-    ctx.stroke();
-  }
-  if(z.id==='s'){
-    ctx.strokeStyle='#ffd24d';
-    ctx.lineWidth=2;
-    ctx.beginPath();
-    ctx.moveTo(13,-52); ctx.lineTo(7,-42); ctx.lineTo(13,-39); ctx.lineTo(6,-28);
-    ctx.stroke();
-  }
-  if(z.id==='k'){
-    ctx.beginPath();
-    ctx.moveTo(-4,-42); ctx.lineTo(4,-42); ctx.lineTo(0,-58);
-    ctx.closePath();
-    ctx.fillStyle='#ff5bd1';
-    ctx.fill();
-    ctx.beginPath(); ctx.arc(0,-59,3,0,Math.PI*2); ctx.fillStyle='#ffe06a'; ctx.fill();
-  }
-  if(z.id==='g'){
-    ctx.strokeStyle='#5a3a18';
-    ctx.lineWidth=7;
-    ctx.beginPath(); ctx.moveTo(14,-18); ctx.lineTo(34,-40); ctx.stroke();
-    ctx.fillStyle='#6b4a22';
-    ctx.beginPath(); ctx.arc(34,-40,8,0,Math.PI*2); ctx.fill();
-  }
-
-  if(z.slow>0){
-    ctx.beginPath();
-    ctx.arc(0,-24,20,0,Math.PI*2);
-    ctx.strokeStyle='rgba(140,232,255,.7)';
-    ctx.lineWidth=2;
-    ctx.stroke();
-  }
-  if(z.stun>0){
-    ctx.font='13px system-ui';
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.fillStyle='#ffe06a';
-    ctx.fillText('💫',0,-56);
-  }
-  if(z.poisonT>0){
-    ctx.fillStyle='rgba(150,255,90,.6)';
-    ctx.beginPath(); ctx.arc(-11,-38,3.4,0,Math.PI*2); ctx.fill();
-  }
-  if(z.flash>0){
-    ctx.globalAlpha=clamp(z.flash/0.12,0,1)*0.55;
-    ctx.fillStyle='#fff';
-    ctx.beginPath(); ctx.ellipse(0,-18,20,26,0,0,Math.PI*2); ctx.fill();
-    ctx.globalAlpha=1;
-  }
-  ctx.restore();
-
-  var w=40*sc, by=p.y-56*sc;
-  ctx.fillStyle='rgba(0,0,0,.7)';
-  roundRect(p.x-w/2,by,w,5.5,2.75);
-  ctx.fill();
-  var r2=clamp(z.hp/z.hpMax,0,1);
-  ctx.fillStyle=(r2>.6?'#7dffb0':(r2>.3?'#ffd24d':'#ff4d4d'));
-  roundRect(p.x-w/2,by,w*r2,5.5,2.75);
-  ctx.fill();
-}
-
-function drawBullet(b){
-  if(b.laser){
-    var k=clamp(1-b.t/b.life,0,1);
-    ctx.save();
-    ctx.globalAlpha=k*.95;
-    ctx.strokeStyle=b.color;
-    ctx.lineWidth=6*k+1.5;
-    ctx.shadowColor=b.color;
-    ctx.shadowBlur=16;
-    ctx.beginPath(); ctx.moveTo(b.x1,b.y1); ctx.lineTo(b.x2,b.y2); ctx.stroke();
-    ctx.strokeStyle='#fff';
-    ctx.lineWidth=1.6*k+.6;
-    ctx.beginPath(); ctx.moveTo(b.x1,b.y1); ctx.lineTo(b.x2,b.y2); ctx.stroke();
-    ctx.restore();
-    return;
-  }
-  ctx.save();
-  if(b.kind==='flame'){
-    ctx.globalAlpha=clamp(b.life*2.2,0,1)*.9;
-    ctx.fillStyle='#ff8a2b';
-    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='rgba(255,240,150,.7)';
-    ctx.beginPath(); ctx.arc(b.x,b.y,b.r*.5,0,Math.PI*2); ctx.fill();
-  }else if(b.kind==='shell'){
-    ctx.shadowColor='#c9a8ff';
-    ctx.shadowBlur=16;
-    ctx.fillStyle='#a06bff';
-    ctx.beginPath(); ctx.ellipse(b.x,b.y,10,7,b.ang||0,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='#e0d0ff';
-    ctx.beginPath(); ctx.arc(b.x-2,b.y-2,3,0,Math.PI*2); ctx.fill();
-  }else{
-    var col=b.color||'#ffd24d';
-    ctx.shadowColor=col;
-    ctx.shadowBlur=12;
-    ctx.fillStyle=col;
-    ctx.beginPath(); ctx.arc(b.x,b.y,b.r||4.5,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.9)';
-    ctx.beginPath(); ctx.arc(b.x-1,b.y-1,(b.r||4.5)*.42,0,Math.PI*2); ctx.fill();
-  }
-  ctx.restore();
-}
-
-/* ================= HUD ================= */
-function setText(id,v){
-  var e=document.getElementById(id);
-  if(e) e.textContent=v;
-}
-function updateHud(){
-  setText('rGem',fmt(Math.max(save.diamonds,99999999)));
-  setText('rCoin',fmt(save.gold||0));
-  setText('rKey',fmt(save.keys||0));
-  setText('rLv',save.level||1);
-  setText('hCoin',fmt(G.gold));
-  setText('hSun',fmt(Math.floor(G.sun)));
-  setText('hKill',G.kills);
-  var mm=Math.floor(G.time/60), ss=Math.floor(G.time%60);
-  setText('hTime',(mm<10?'0':'')+mm+':'+(ss<10?'0':'')+ss);
-
-  var pct=G.prog*100;
-  var pe=document.getElementById('prog');
-  if(pe) pe.style.width=pct+'%';
-  setText('progTxt',(Math.round(pct*100)/100).toFixed(2)+'%');
-  setText('stageTag','第 '+G.stage+' 关');
-
-  setText('lvTxt',G.level);
-  var eb=document.getElementById('expBar');
-  if(eb) eb.style.width=(clamp(G.exp/G.expNext,0,1)*100)+'%';
-  setText('expTxt',G.exp+' / '+G.expNext);
-  setText('hpTxt',Math.max(0,Math.round(G.hp)));
-  setText('hpWave',G.wave);
-  var sp=document.getElementById('btnSpeed');
-  if(sp) sp.innerHTML='<span class="big">×'+G.speed+'</span>倍速';
-  syncDock();
-}
-
-/* ================= 页面切换 ================= */
-var currentPage='battle';
-function showPage(name){
-  currentPage=name;
-  var pages=['battle','dex','shop','role'];
-  for(var i=0;i<pages.length;i++){
-    var el=document.getElementById(pages[i]);
-    if(!el) continue;
-    if(pages[i]===name) el.classList.remove('hide');
-    else el.classList.add('hide');
-  }
-  var navs=document.querySelectorAll('.nv');
-  for(var j=0;j<navs.length;j++){
-    var p=navs[j].getAttribute('data-p');
-    navs[j].classList.toggle('on',p===name||(name==='base'&&p==='base'));
-  }
-  if(name==='dex') renderDex();
-  if(name==='shop') renderShop();
-  if(name==='role') renderRole();
-  if(name==='base') showPage('role');
-  if(name==='battle'){ layout(); }
-}
-
-/* ================= 植物图鉴 ================= */
-var PLANT_LOCK_LV={mouth:27,nut:32};
-function renderDex(){
-  var el=document.getElementById('dexScroll');
-  if(!el) return;
-  var rows=4, perRow=3;
-  var html='';
-  for(var r=0;r<rows;r++){
-    html+='<div class="shelf"><div class="shelfRow">';
-    for(var c=0;c<perRow;c++){
-      var idx=r*perRow+c;
-      var p=PLANTS[idx];
-      if(!p){ html+='<div class="pcell"></div>'; continue; }
-      var locked=false;
-      var lv=p.lv;
-      html+=
-        '<div class="pcell'+(locked?' locked':'')+'" data-pid="'+p.id+'">'+
-          '<div class="pot">'+
-            '<div class="art">'+p.emoji+'</div>'+
-            '<div class="dish"></div>'+
-          '</div>'+
-          '<div class="plabel">'+
-            (locked?'<span class="lv">🔒</span>':'<span class="lv">'+lv+'</span>')+
-            '<span class="nm">'+(locked?(need+'级解锁'):p.name)+'</span>'+
-          '</div>'+
-        '</div>';
-    }
-    html+='</div></div>';
-  }
-  el.innerHTML=html;
-}
-
-/* ================= 宝箱页 ================= */
-function renderShop(){
-  var el=document.getElementById('shopScroll');
-  if(!el) return;
-  var pn=save.pityNormal||0, pe=save.pityEpic||0;
-  el.innerHTML=
-  '<div class="chest normal">'+
-    '<div class="ttl">普通宝箱</div>'+
-    '<div class="stage">'+
-      '<div class="mob">🍉</div>'+
-      '<div class="orb gold" style="left:14px;top:10px">?</div>'+
-      '<div class="orb purple" style="right:14px;top:10px">?</div>'+
-    '</div>'+
-    '<div class="pitybar"><div class="pityfill" style="width:'+(pn/10*100)+'%"></div>'+
-      '<div class="pitytxt">剩余 <b style="color:#ffe07a">'+(10-pn)+'</b> 次必得稀有宝石　'+pn+'/10</div></div>'+
-    '<div class="acts">'+
-      '<div class="btn green" data-chest="normal" data-mode="free">🎁 免费</div>'+
-      '<div class="btn gold" data-chest="normal" data-mode="1">抽1次<span class="sm">🔑5/1</span></div>'+
-      '<div class="btn gold" data-chest="normal" data-mode="10">抽10次<span class="sm">🔑5/10</span></div>'+
-    '</div>'+
-  '</div>'+
-  '<div class="chest epic">'+
-    '<div class="ttl">高级宝箱</div>'+
-    '<div class="stage">'+
-      '<div class="mob">🎃</div>'+
-      '<div class="orb purple" style="left:12px;top:8px">?</div>'+
-      '<div class="orb blue" style="left:24px;bottom:14px">?</div>'+
-      '<div class="orb gold" style="right:12px;top:8px">👧</div>'+
-    '</div>'+
-    '<div class="pitybar"><div class="pityfill" style="width:'+(pe/10*100)+'%"></div>'+
-      '<div class="pitytxt">剩余 <b style="color:#ffe07a">'+(10-pe)+'</b> 次必得史诗宝石　'+pe+'/10</div></div>'+
-    '<div class="acts">'+
-      '<div class="btn green" data-chest="epic" data-mode="free">🎁 免费</div>'+
-      '<div class="btn gold" data-chest="epic" data-mode="1">抽1次<span class="sm">🔑1/1</span></div>'+
-      '<div class="btn gold" data-chest="epic" data-mode="10">抽10次<span class="sm">🔑1/10</span></div>'+
-    '</div>'+
-  '</div>';
-
-  var btns=el.querySelectorAll('[data-chest]');
-  for(var i=0;i<btns.length;i++){
-    (function(btn){
-      btn.addEventListener('click',function(){
-        openChest(btn.getAttribute('data-chest'),btn.getAttribute('data-mode'));
-      });
-    })(btns[i]);
-  }
-}
-
-/* ================= 开箱 ================= */
-function openChest(kind,mode){
-  var n=(mode==='free'?1:(mode==='10'?10:1));
-  var freeKey=(mode==='free');
-  if(freeKey){
-    if(kind==='normal'&&!save.freeNormal) return toast('今日免费次数已用完');
-    if(kind==='epic'&&!save.freeEpic) return toast('今日免费次数已用完');
-    if(kind==='normal') save.freeNormal=false;
-    else save.freeEpic=false;
-  }else{
-    var cost=(kind==='normal'?5:1)*n;
-    if((save.keys||0)<cost) return toast('钥匙不足，需要 🔑'+cost);
-    save.keys-=cost;
-  }
-
-  var got=[];
-  for(var i=0;i<n;i++){
-    var epic=false;
-    if(kind==='normal'){
-      save.pityNormal=(save.pityNormal||0)+1;
-      if(save.pityNormal>=10){ epic=true; save.pityNormal=0; }
-      else if(Math.random()<0.18) epic=true;
-    }else{
-      save.pityEpic=(save.pityEpic||0)+1;
-      if(save.pityEpic>=10){ epic=true; save.pityEpic=0; }
-      else if(Math.random()<0.4) epic=true;
-    }
-
-    var r=Math.random();
-    var item;
-    if(epic){
-      var pool=[
-        {e:'🟣',n:'史诗宝石',t:'宝石',v:1},
-        {e:'🔴',n:'传说宝石',t:'宝石',v:1},
-        {e:'👧',n:'小红帽伙伴',t:'角色',v:1},
-        {e:'💎',n:'浓缩钻石',t:'钻石',v:5000}
-      ];
-      item=pool[Math.floor(Math.random()*pool.length)];
-      if(item.n==='浓缩钻石'){ save.diamonds+=item.v; }
-      else { save.stars[PLANTS[Math.floor(Math.random()*PLANTS.length)].id]=(save.stars[PLANTS[Math.floor(Math.random()*PLANTS.length)].id]||0)+0; }
-      if(item.t==='宝石'){ save.level=(save.level||1)+1; }
-    }else{
-      var pool2=[
-        {e:'🪙',n:'金币',t:'金币',v:Math.floor(rnd(120,420))},
-        {e:'💎',n:'钻石',t:'钻石',v:Math.floor(rnd(80,260))},
-        {e:'🔑',n:'钥匙',t:'道具',v:1},
-        {e:'⭐',n:'升星石',t:'升星',v:1},
-        {e:'🔵',n:'普通宝石',t:'宝石',v:1}
-      ];
-      item=pool2[Math.floor(Math.random()*pool2.length)];
-      if(item.t==='金币') save.gold=(save.gold||0)+item.v;
-      if(item.t==='钻石') save.diamonds+=item.v;
-      if(item.t==='道具') save.keys=(save.keys||0)+item.v;
-      if(item.t==='升星'){
-        var pid=PLANTS[Math.floor(Math.random()*PLANTS.length)].id;
-        save.stars[pid]=Math.min(5,(save.stars[pid]||0)+1);
-      }
-      if(item.t==='宝石') save.level=(save.level||1)+1;
-    }
-    got.push({item:item,epic:epic});
-  }
-
-  persist();
-  updateHud();
-  renderShop();
-  buildDock();
-
-  var grid=document.getElementById('resGrid');
-  var html='';
-  for(var j=0;j<got.length;j++){
-    var g=got[j];
-    html+=
-      '<div class="rItem'+(g.epic?' epic':'')+'">'+
-        '<div class="e">'+g.item.e+'</div>'+
-        '<div class="n">'+g.item.n+'</div>'+
-        '<div class="t">'+(g.epic?'史诗':'普通')+(g.item.v>1?' ×'+g.item.v:'')+'</div>'+
-      '</div>';
-  }
-  grid.innerHTML=html;
-  document.getElementById('resTitle').textContent=(kind==='normal'?'普通宝箱':'高级宝箱')+' ×'+n;
-  document.getElementById('result').classList.remove('hide');
-  tone(880,.09,'sine',.05);
-  setTimeout(function(){ tone(1180,.12,'sine',.05); },90);
-}
-
-/* ================= 角色页 ================= */
-function renderRole(){
-  var el=document.getElementById('roleScroll');
-  if(!el) return;
-  var starSum=0;
-  for(var k in save.stars){ starSum+=save.stars[k]; }
-  el.innerHTML=
-  '<div class="heroCard">'+
-    '<div class="heroArt">🧝</div>'+
-    '<div class="heroInfo">'+
-      '<div class="nm">铁桶小子</div>'+
-      '<div class="lv">等级 '+(save.level||1)+' · 战力 '+(1200+starSum*80)+'</div>'+
-      '<div class="bar"><i style="width:'+clamp((save.level||1)%10*10+10,0,100)+'%"></i></div>'+
-    '</div>'+
-  '</div>'+
-  '<div class="statGrid">'+
-    '<div class="stat"><div class="k">攻击力</div><div class="v">'+(712+starSum*12)+'</div></div>'+
-    '<div class="stat"><div class="k">暴击伤害</div><div class="v">74%</div></div>'+
-    '<div class="stat"><div class="k">生命值</div><div class="v">5200</div></div>'+
-    '<div class="stat"><div class="k">植物总星</div><div class="v">★'+starSum+'</div></div>'+
-  '</div>'+
-  '<div class="secT">已获能力</div>'+
-  '<div style="font-size:11px;color:#c9b48e;line-height:1.9">'+
-    (G.abilities.length?G.abilities.join(' · '):'本局还没有获得能力，战斗中升级即可三选一')+
-  '</div>';
-}
-
-/* ================= 输入 ================= */
-function canvasPoint(ev){
-  var r=cv.getBoundingClientRect();
-  var p=(ev.touches&&ev.touches[0])?ev.touches[0]:ev;
-  return {
-    x:(p.clientX-r.left)/Math.max(r.width,1)*VW,
-    y:(p.clientY-r.top)/Math.max(r.height,1)*VH
-  };
-}
-function onTap(ev){
-  if(!G.running||G.paused||G.over||G.choosing) return;
-  if(ev.cancelable) ev.preventDefault();
-  var pt=canvasPoint(ev);
-  G.hoverX=pt.x;
-  G.hoverY=pt.y;
-  if(!G.selected) return toast('先在下面点一张植物卡');
-  plantAtPoint(pt.x,pt.y);
-}
-function onMove(ev){
-  if(!G.selected) return;
-  var pt=canvasPoint(ev);
-  G.hoverX=pt.x;
-  G.hoverY=pt.y;
-}
-cv.addEventListener('touchstart',onTap,{passive:false});
-cv.addEventListener('mousedown',onTap);
-cv.addEventListener('touchmove',onMove,{passive:true});
-cv.addEventListener('mousemove',onMove);
-
-/* ================= 按钮 ================= */
-var dc=document.getElementById('dockCancel');
-if(dc) dc.addEventListener('click',cancelSelect);
-
-document.getElementById('btnSpeed').addEventListener('click',function(){
-  G.speed=(G.speed===1?1.5:(G.speed===1.5?2:1));
-  save.speed=G.speed;
-  persist();
-  updateHud();
-});
-document.getElementById('btnMonster').addEventListener('click',function(){
-  G.showMonster=!G.showMonster;
-  document.getElementById('btnMonster').classList.toggle('on',G.showMonster);
-});
-document.getElementById('btnDamage').addEventListener('click',function(){
-  G.showDamage=!G.showDamage;
-  document.getElementById('btnDamage').classList.toggle('on',G.showDamage);
-});
-document.getElementById('btnPause').addEventListener('click',function(){
-  if(!G.running) return toast('点「战斗」开始一局');
-  G.paused=!G.paused;
-  document.getElementById('btnPause').textContent=(G.paused?'▶':'⏸');
-});
-document.getElementById('btnRefresh').addEventListener('click',function(){
-  if(G.refreshLeft<=0) return toast('本局刷新次数已用完');
-  G.refreshLeft--;
-  G.choices=rollAbilities(3);
-  renderChoices();
-  document.getElementById('refLeft').textContent=G.refreshLeft+'/1';
-  document.getElementById('btnRefresh').style.opacity=(G.refreshLeft>0?'1':'.45');
-  tone(700,.06,'sine',.04);
-});
-document.getElementById('resOk').addEventListener('click',function(){
-  document.getElementById('result').classList.add('hide');
-});
-document.getElementById('btnAgain').addEventListener('click',function(){
-  document.getElementById('over').classList.add('hide');
-  resetGame();
-});
-document.getElementById('btnBackHome').addEventListener('click',function(){
-  document.getElementById('over').classList.add('hide');
-  G.running=false;
-  G.over=false;
-  showPage('dex');
-});
-
-var navs=document.querySelectorAll('.nv');
-for(var ni=0;ni<navs.length;ni++){
-  (function(nv){
-    nv.addEventListener('click',function(){
-      var p=nv.getAttribute('data-p');
-      if(p==='battle'){
-        showPage('battle');
-        if(!G.running||G.over){
-          document.getElementById('over').classList.add('hide');
-          resetGame();
-        }
-      }else{
-        showPage(p);
-      }
-    });
-  })(navs[ni]);
-}
-
-window.addEventListener('resize',function(){
-  if(currentPage==='battle') layout();
-});
-
-/* ================= 提示 ================= */
-var _tt=null;
-function toast(msg){
-  var el=document.getElementById('toast');
-  if(!el) return;
-  el.textContent=msg;
-  el.classList.add('show');
-  clearTimeout(_tt);
-  _tt=setTimeout(function(){ el.classList.remove('show'); },1600);
-}
-
-/* ================= 自检 ================= */
-function runSelfTest(){
-  var log=[];
-  function ok(n,c){ log.push((c?'PASS':'FAIL')+':'+n); }
-
-  resetGame();
-  ok('路径就绪',PATH_CACHE.total>0);
-  ok('花盆就绪',SLOTS.length>=8);
-  ok('12种植物全部解锁',PLANTS.length===12);
-  ok('底部12张卡',document.querySelectorAll('#dockList .pc').length===12);
-
-  G.sun=999;
-  selectCard('pea');
-  ok('点卡进入选中',G.selected==='pea');
-
-  var s=SLOTS[0];
-  var had=!!s.plant;
-  plantAtPoint(s.x,s.y);
-  ok('点花盆种下',!had&&!!s.plant);
-  ok('种植后取消选中',G.selected===null);
-  ok('阳光被扣',G.sun<999);
-  ok('进入冷却',(G.cds['pea']||0)>0);
-
-  var n0=SLOTS.length;
-  G.sun=999;
-  selectCard('ice');
-  plantAtPoint(96,700);
-  ok('非花盆空地也能种',SLOTS.length===n0+1);
-
-  var n1=SLOTS.length;
-  G.sun=999;
-  G.cds={};
-  selectCard('pea');
-  plantAtPoint(96,700);
-  ok('重叠位置被拒',SLOTS.length===n1);
-
-  G.sun=0;
-  G.cds={};
-  selectCard('pea');
-  ok('阳光不足不给选',G.selected===null);
-  G.sun=999;
-  G.cds={};
-
-  spawnZombie('n');
-  var z=G.zombies[0];
-  z.d=Math.min(PATH_CACHE.total*0.4,200);
-  var hp0=z.hp;
-  for(var i=0;i<120;i++) step(1/30);
-  ok('塔造成伤害',(!z.alive)||z.hp<hp0||G.dmgTotal>0);
-
-  G.zombies=[];
-  G.exp=G.expNext;
-  levelUp();
-  ok('升级三选一',G.choosing&&G.choices.length===3);
-  applyAbility(G.choices[0]);
-  ok('能力生效',!G.choosing&&G.abilities.length>0);
-
-  G.zombies=[];
-  spawnZombie('n',PATH_CACHE.total-1);
-  var hpBase=G.hp;
-  step(1/30);
-  ok('僵尸到家扣血',G.hp<hpBase);
-
-  var key0=save.keys;
-  openChest('normal','1');
-  ok('开箱扣钥匙',save.keys<key0);
-  ok('开箱有结果',document.getElementById('resGrid').children.length>0);
-
-  G.hp=1;
-  G.zombies=[];
-  spawnZombie('n',PATH_CACHE.total-1);
-  step(1/30);
-  ok('生命归零结算',G.over===true);
-
-  return log.join(' | ');
-}
-
-/* ================= 启动 ================= */
-var _q=new URLSearchParams(location.search);
-loadSave();
-initSlots();
-layout();
-buildDock();
-updateHud();
-showPage('battle');
-requestAnimationFrame(loop);
-setTimeout(function(){ layout(); },220);
-
-if(_q.get('auto')){
-  resetGame();
-  G.sun=1500;
-  G.gold=1240;
-  G.level=3;
-  G.exp=14;
-  G.expNext=30;
-  G.hp=4600;
-  G.stage=1;
-  G.wave=2;
-  initSlots();
-  doPlant(SLOTS[0],'torch');
-  doPlant(SLOTS[1],'eggplant');
-  doPlant(SLOTS[2],'sun');
-  doPlant(SLOTS[3],'pea');
-  doPlant(SLOTS[4],'ice');
-  doPlant(SLOTS[6],'lemon');
-  G.sun=420;
-  G.cds={};
-  selectCard('dragon');
-  G.hoverX=SLOTS[5].x;
-  G.hoverY=SLOTS[5].dy;
-  var zz=['c','n','b','n','s'];
-  for(var i3=0;i3<zz.length;i3++) spawnZombie(zz[i3],PATH_CACHE.total*(0.30+i3*0.09));
-  for(var f3=0;f3<60;f3++){ if(!G.over) step(1/30); }
-  G.prog=0.062;
-  G.hp=4600;
-  updateHud();
-}
-if(_q.get('page')) showPage(_q.get('page'));
-if(_q.get('choose')){
-  resetGame();
-  G.level=3;
-  openChoose();
-}
-if(_q.get('sim')){
-  var _r=runSelfTest();
-  document.title='SIM '+_r;
-  document.body.setAttribute('data-sim',_r);
-}
-</script>
+<script src="bundle.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
