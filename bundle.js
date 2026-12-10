@@ -2354,12 +2354,12 @@ const PMAP = {};
 PLANTS.forEach(p => (PMAP[p.id] = p));
 
 const ZS = [
-  { id: 'n', name: '小僵尸', hp: 60, spd: 20, dmg: 40, color: '#8fae7a', scale: 1, gold: 4 },
-  { id: 'c', name: '路障僵尸', hp: 150, spd: 18, dmg: 55, color: '#c9a24a', scale: 1, gold: 7 },
-  { id: 'b', name: '铁桶僵尸', hp: 420, spd: 15, dmg: 80, color: '#9aa7b5', scale: 1.05, gold: 14 },
-  { id: 's', name: '暴走僵尸', hp: 230, spd: 34, dmg: 60, color: '#ff6b4a', scale: 0.98, gold: 12 },
-  { id: 'k', name: '小丑僵尸', hp: 300, spd: 24, dmg: 100, color: '#ff5bd1', scale: 1, gold: 18 },
-  { id: 'g', name: '巨人僵尸', hp: 3200, spd: 11, dmg: 260, color: '#6f7d8c', scale: 1.7, gold: 120, boss: 1 },
+  { id: 'n', name: '小僵尸', hp: 32, spd: 20, dmg: 40, color: '#8fae7a', scale: 1, gold: 4 },
+  { id: 'c', name: '路障僵尸', hp: 80, spd: 18, dmg: 55, color: '#c9a24a', scale: 1, gold: 7 },
+  { id: 'b', name: '铁桶僵尸', hp: 220, spd: 15, dmg: 80, color: '#9aa7b5', scale: 1.05, gold: 14 },
+  { id: 's', name: '暴走僵尸', hp: 120, spd: 34, dmg: 60, color: '#ff6b4a', scale: 0.98, gold: 12 },
+  { id: 'k', name: '小丑僵尸', hp: 160, spd: 24, dmg: 100, color: '#ff5bd1', scale: 1, gold: 18 },
+  { id: 'g', name: '巨人僵尸', hp: 1800, spd: 11, dmg: 260, color: '#6f7d8c', scale: 1.7, gold: 120, boss: 1 },
 ];
 
 const ABILITIES = [
