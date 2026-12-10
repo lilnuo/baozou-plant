@@ -229,6 +229,12 @@ function startBattle(stage, endless) {
     world.setMap(st.map);
   }
   paused = false;
+  // 开局给足阳光 + 预置一株射手，避免"打不动"
+  world.G.sun = Math.max(world.G.sun, 260);
+  world.G.hp = Math.max(world.G.hp, 5200);
+  if (world.G.slots.length > 3 && !world.G.slots[2].plant) {
+    world.doPlant(world.G.slots[2], 'pea');
+  }
   go('battle');
   setTimeout(() => { fitCanvas(); buildDock(); refreshBattleHUD(); }, 60);
   toast(endless ? '无尽模式：开始！' : ('第 ' + stage + ' 关：' + campaign.stageById(stage).name));
