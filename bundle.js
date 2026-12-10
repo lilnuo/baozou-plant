@@ -1693,6 +1693,179 @@ window.MOD['skills'] = {
 })();
 
 
+/* ---- rogue.js ---- */
+(function(){
+const SKILLS = window.MOD['skills'];
+/**
+ * Roguelike 三选一系统
+ *
+ * 核心：游戏里没有常驻卡槽。击杀僵尸攒积分，积分满触发三选一：
+ *   - 解锁一株新植物（获得后才能在场上种它）
+ *   - 强化一株已拥有植物（伤害/射程/攻速/血量）
+ *
+ * 已拥有植物决定"可种列表"，玩家点击场上空地种下已解锁的植物。
+ */
+
+/* ============ 强化属性定义 ============ */
+const BOOSTS = [
+  { id: 'dmg',   name: '火力强化', icon: '⚔️', stat: 'dmg',  desc: '伤害 +25%', value: 0.25 },
+  { id: 'rate',  name: '急速生长', icon: '⚡', stat: 'rate', desc: '攻速 +20%', value: 0.20 },
+  { id: 'range', name: '视野扩张', icon: '🔭', stat: 'range',desc: '射程 +18%', value: 0.18 },
+  { id: 'hp',    name: '坚韧根系', icon: '💚', stat: 'hp',   desc: '生命 +40%', value: 0.40 },
+];
+
+/* ============ 生成一次三选一 ============ */
+/**
+ * @param {object} owned  { [pid]: true } 已解锁植物
+ * @param {object} boost  { [pid]: {dmg:lv, rate:lv, ...} } 各植物强化等级
+ * @param {function} rnd 随机源
+ * @returns {array} 3 个选项
+ */
+function locked0(owned) {
+  return Object.keys(SKILLS).filter(p => !(owned && owned[p]));
+}
+
+function rollChoices(owned, ownedLevels, rnd, mode) {
+  owned = owned || {};
+  ownedLevels = ownedLevels || {};
+  const R = rnd || Math.random;
+  const allPids = Object.keys(SKILLS);
+  // 开局模式：全部给新植物（帮玩家组建阵容）
+  if (mode === 'initial' && locked0(owned).length >= 3) {
+    const lp = locked0(owned).slice();
+    const picks = [];
+    for (let i = 0; i < 3 && lp.length; i++) {
+      const k = Math.floor(R() * lp.length);
+      picks.push(makeUnlock(lp.splice(k, 1)[0]));
+    }
+    return picks;
+  }
+  const options = [];
+
+  // 分类：未解锁植物（招募）/ 已解锁植物（强化）
+  const locked = allPids.filter(p => !owned[p]);
+  const have = allPids.filter(p => owned[p]);
+
+  // 优先保证至少 1 个"新植物"（如果还有锁着的）
+  if (locked.length > 0) {
+    const pid = locked[Math.floor(R() * locked.length)];
+    options.push(makeUnlock(pid));
+  }
+
+  // 其余从"强化"里选（有植物时）
+  const attempts = 20;
+  while (options.length < 3 && attempts > 0) {
+    if (have.length > 0 && R() < 0.65) {
+      // 强化一个已有植物
+      const pid = have[Math.floor(R() * have.length)];
+      const b = BOOSTS[Math.floor(R() * BOOSTS.length)];
+      options.push(makeBoost(pid, b, ownedLevels[pid]));
+    } else if (locked.length > 0) {
+      // 再给一个新植物（不重复）
+      const cand = locked.filter(p => !options.some(o => o.type === 'unlock' && o.pid === p));
+      if (cand.length) options.push(makeUnlock(cand[Math.floor(R() * cand.length)]));
+      else if (have.length) {
+        const pid = have[Math.floor(R() * have.length)];
+        options.push(makeBoost(pid, BOOSTS[Math.floor(R() * BOOSTS.length)], ownedLevels[pid]));
+      }
+    } else if (have.length > 0) {
+      const pid = have[Math.floor(R() * have.length)];
+      options.push(makeBoost(pid, BOOSTS[Math.floor(R() * BOOSTS.length)], ownedLevels[pid]));
+    }
+  }
+
+  // 洗牌
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = Math.floor(R() * (i + 1));
+    const t = options[i]; options[i] = options[j]; options[j] = t;
+  }
+  return options.slice(0, 3);
+}
+
+function makeUnlock(pid) {
+  const sk = SKILLS[pid] || { name: pid, title: '', desc: '', emoji: '🌱' };
+  return {
+    type: 'unlock',
+    pid: pid,
+    id: 'unlock_' + pid,
+    name: sk.name,
+    title: sk.title || '新植物',
+    desc: sk.desc || '解锁一株新植物',
+    icon: sk.emoji || (PLANT_EMOJI[pid] || '🌱'),
+    tag: 'NEW',
+    rarityColor: (sk.rarity && { common:'#9aa7b5', rare:'#4fa8e8', epic:'#a855f0', legend:'#f0b32a' }[sk.rarity]) || '#a6e83f',
+  };
+}
+function makeBoost(pid, b, levels) {
+  const sk = SKILLS[pid] || { name: pid };
+  const lv = ((levels && levels[b.stat]) || 0) + 1;
+  return {
+    type: 'boost',
+    pid: pid,
+    stat: b.stat,
+    id: 'boost_' + pid + '_' + b.stat,
+    name: b.name,
+    title: sk.name,
+    desc: b.desc,
+    icon: b.icon,
+    value: b.value,
+    level: lv,
+    tag: '强化',
+    rarityColor: '#8fd6ff',
+  };
+}
+
+const PLANT_EMOJI = {
+  sun: '🌻', pea: '🌱', eggplant: '🍆', torch: '🪵', cactus: '🌵',
+  pome: '🍎', ice: '❄️', lemon: '🍋', chili: '🌶️', mouth: '🐍',
+  nut: '🌰', dragon: '🐲',
+};
+
+/** 应用一个选项到存档 */
+function applyChoice(save, choice) {
+  save.ownedPlants = save.ownedPlants || {};
+  save.plantBoosts = save.plantBoosts || {};
+  if (choice.type === 'unlock') {
+    save.ownedPlants[choice.pid] = true;
+    return { unlocked: choice.pid };
+  }
+  if (choice.type === 'boost') {
+    const b = save.plantBoosts[choice.pid] || (save.plantBoosts[choice.pid] = {});
+    b[choice.stat] = (b[choice.stat] || 0) + 1;
+    return { boosted: choice.pid, stat: choice.stat, level: b[choice.stat] };
+  }
+  return null;
+}
+
+/** 计算某植物的强化倍率 */
+function boostMul(save, pid) {
+  const b = (save.plantBoosts || {})[pid] || {};
+  return {
+    dmg: 1 + (b.dmg || 0) * 0.25,
+    rate: 1 - Math.min(0.6, (b.rate || 0) * 0.20),
+    range: 1 + (b.range || 0) * 0.18,
+    hp: 1 + (b.hp || 0) * 0.40,
+  };
+}
+
+/** 已解锁植物列表 */
+function ownedList(save) {
+  const own = save.ownedPlants || {};
+  return Object.keys(own).filter(p => own[p]);
+}
+
+window.MOD['rogue'] = {
+  BOOSTS: BOOSTS,
+  rollChoices: rollChoices,
+  applyChoice: applyChoice,
+  boostMul: boostMul,
+  ownedList: ownedList,
+  PLANT_EMOJI: PLANT_EMOJI,
+};
+
+})();
+
+
 /* ---- plantart.js ---- */
 (function(){
 
@@ -2330,6 +2503,7 @@ const RPG = window.MOD['rpg'];
 const BASEMOD = window.MOD['base'];
 const DIFFMOD = window.MOD['difficulty'];
 const GEMMOD = window.MOD['gems'];
+const ROGUE = window.MOD['ROGUE'];
 /**
  * 游戏数据结构与纯逻辑（不含渲染、不含 wx API）
  * 这样既能被小程序页面调用，也能在 Node 里做单元测试。
@@ -2457,6 +2631,9 @@ function createWorld(opts) {
     petLv: (opts && opts.petLv) || 1,
     buildings: (opts && opts.buildings) || {},
     gems: (opts && opts.gems) || {},
+    ownedPlants: (opts && opts.ownedPlants) || { sun: true, pea: true },
+    plantBoosts: (opts && opts.plantBoosts) || {},
+    allowAllPlants: !!(opts && opts.allowAllPlants),
     gemSlots: (opts && opts.gemSlots) || {},
     slots: [],
     path: [],
@@ -2654,16 +2831,21 @@ function createWorld(opts) {
   /* ---------- 选卡 / 种植 ---------- */
   function selectCard(id) {
     if (G.paused || G.over || G.choosing) return false;
+    if (!G.allowAllPlants && !(G.ownedPlants && G.ownedPlants[id])) {
+      if (G.onToast) G.onToast('这株植物还没解锁，攒积分三选一获得');
+      return false;
+    }
+    if (G.allowAllPlants) { G.ownedPlants = G.ownedPlants || {}; G.ownedPlants[id] = true; }
     if (G.selected === id) {
       G.selected = null;
       return true;
     }
     if ((G.cds[id] || 0) > 0) {
-      toast('冷却中，稍等一下');
+      if (G.onToast) G.onToast('冷却中，稍等一下');
       return false;
     }
     if (G.sun < PMAP[id].cost) {
-      toast('阳光不足，需要 ☀' + PMAP[id].cost);
+      if (G.onToast) G.onToast('阳光不足，需要 ☀' + PMAP[id].cost);
       return false;
     }
     G.selected = id;
@@ -2679,21 +2861,21 @@ function createWorld(opts) {
     const id = G.selected;
     const def = PMAP[id];
     if (G.sun < def.cost) {
-      toast('阳光不足，需要 ☀' + def.cost);
+      if (G.onToast) G.onToast('阳光不足，需要 ☀' + def.cost);
       return false;
     }
     if ((G.cds[id] || 0) > 0) {
-      toast('冷却中');
+      if (G.onToast) G.onToast('冷却中');
       return false;
     }
     if (x < 36 || x > VW - 36 || y < 110 || y > G.VH - 96) {
-      toast('这里种不了');
+      if (G.onToast) G.onToast('这里种不了');
       return false;
     }
     for (let i = 0; i < G.slots.length; i++) {
       const s = G.slots[i];
       if (s.plant && dist(x, y, s.x, s.dy) < 46) {
-        toast('这里已经有植物了');
+        if (G.onToast) G.onToast('这里已经有植物了');
         return false;
       }
     }
@@ -2722,7 +2904,7 @@ function createWorld(opts) {
     const def = PMAP[id];
     if (!def) return false;
     if (G.sun < def.cost) {
-      toast('阳光不足，需要 ☀' + def.cost);
+      if (G.onToast) G.onToast('阳光不足，需要 ☀' + def.cost);
       return false;
     }
     G.sun -= def.cost;
@@ -2731,6 +2913,7 @@ function createWorld(opts) {
     const baseHp = def.kind === 'wall' ? 420 : 150;
     // 宝石对植物的加成词缀
     const gp = (heroBonus().gemPlants || {})[id] || {};
+    const bm = ROGUE.boostMul(G, id);
     slot.plant = {
       id: id,
       def: def,
@@ -2930,13 +3113,9 @@ function createWorld(opts) {
   }
 
   /* ---------- 升级 ---------- */
+  /** 三选一：新植物 / 植物强化（Roguelike 核心） */
   function rollAbilities(n) {
-    const pool = ABILITIES.slice();
-    const out = [];
-    for (let i = 0; i < n && pool.length; i++) {
-      out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    }
-    return out;
+    return ROGUE.rollChoices(G.ownedPlants || {}, G.plantBoosts || {});
   }
 
   function levelUp() {
@@ -2952,52 +3131,19 @@ function createWorld(opts) {
     if (G.onLevelUp) G.onLevelUp(G.choices, G.refreshLeft);
   }
 
-  function applyAbility(a) {
-    if (!a) return;
-    G.abilities.push(a.id);
-    if (a.on === 'tower') {
-      let empty = null;
-      for (let i = 0; i < G.slots.length; i++) {
-        if (!G.slots[i].plant) {
-          empty = G.slots[i];
-          break;
-        }
-      }
-      if (!empty) {
-        empty = { x: VW * 0.5, y: G.VH * 0.5, dy: G.VH * 0.5, i: -1, plant: null, pulse: 0, free: true };
-        G.slots.push(empty);
-      }
-      doPlant(empty, a.pid);
-    } else if (a.on === 'global') {
-      for (let i = 0; i < G.slots.length; i++) {
-        const p = G.slots[i].plant;
-        if (!p) continue;
-        p.dmgMul *= a.dmgMul;
-        p.rangeMul *= a.rangeMul;
-        p.rateMul *= a.rateMul;
-      }
-    } else if (a.on === 'heal') {
-      G.hpMax += 400;
-      G.hp = Math.min(G.hpMax, G.hp + 1200);
-    } else if (a.on === 'sun') {
-      G.sun += 220;
-    }
-    G.choosing = false;
-    toast('获得能力：' + a.name);
-  }
-
   function refreshChoices() {
-    if (G.refreshLeft <= 0) {
-      toast('本局刷新次数已用完');
-      return false;
-    }
+    if (!G.refreshLeft || G.refreshLeft <= 0) return false;
     G.refreshLeft--;
     G.choices = rollAbilities(3);
     return true;
   }
 
-  function toast(msg) {
-    if (G.onToast) G.onToast(msg);
+  function applyAbility(a) {
+    if (!a) return;
+    const r = ROGUE.applyChoice(G, a);
+    G.abilities.push(a);
+    if (G.onAbilityApplied) G.onAbilityApplied(a, r);
+    G.choosing = false;
   }
 
   /* ---------- 主循环 ---------- */
@@ -3624,6 +3770,7 @@ function createWorld(opts) {
     gameOver: gameOver,
     stageConfig: stageConfig,
     damageZombie: damageZombie,
+    getOwned: function(){ return ROGUE.ownedList(G); },
     setMap: setMap,
     getMaps: getMaps,
     currentMap: currentMap,
