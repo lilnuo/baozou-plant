@@ -1,0 +1,640 @@
+/* 暴走植物园 · 网页版主逻辑（基于小程序 game 模块 + localStorage 存档） */
+'use strict';
+
+const M = window.MOD;
+const worldMod = M.world;
+const collect = M.collect;
+const rpg = M.rpg;
+const gems = M.gems;
+const baseMod = M.base;
+const campaign = M.campaign;
+const mapsMod = M.maps;
+const difficulty = M.difficulty;
+const render = M.render;
+
+const SKEY = 'baozou_web_save_v1';
+
+/* ============ 存档（localStorage 替代后端） ============ */
+function defaultSave() {
+  return {
+    diamonds: 99999999, gold: 8207, keys: 20,
+    level: 1, exp: 0,
+    stars: {}, plantShards: {}, plantStars: {}, shardUniversal: 0,
+    pityGacha: 0, pityNormal: 0, pityEpic: 1, freeNormal: true, freeEpic: true,
+    heroLevel: 1, heroExp: 0, equips: {}, inventory: [],
+    petId: null, petLv: 1, pets: [],
+    gems: {}, gemSlots: {},
+    buildings: {}, lastCollect: Date.now(),
+    clearedStages: [], stageStars: {},
+    bestStage: 1, totalKill: 0, rev: 0,
+    recent: [],
+  };
+}
+let S = loadSave();
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SKEY);
+    if (raw) return Object.assign(defaultSave(), JSON.parse(raw));
+  } catch (e) {}
+  return defaultSave();
+}
+function save() {
+  S.rev++;
+  try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {}
+}
+function fmt(n) {
+  n = Math.floor(n || 0);
+  if (n >= 1e8) return (n / 1e8).toFixed(2) + '亿';
+  if (n >= 1e4) return (n / 1e4).toFixed(1) + '万';
+  return String(n);
+}
+const $ = id => document.getElementById(id);
+
+/* ============ 战斗世界 ============ */
+let world = worldMod.createWorld({ VH: 1000, stars: S.plantStars, equips: S.equips,
+  gemSlots: S.gemSlots, buildings: S.buildings, gems: S.gems, heroLevel: S.heroLevel });
+let mode = 'campaign';        // campaign / endless / coop
+let selectedStage = 1;
+let paused = false;
+let lastTs = 0;
+let rafId = null;
+let canvas = $('gameCv');
+let ctx = canvas.getContext('2d');
+let scale = 1;
+
+function syncWorldSave() {
+  world.G.stars = S.plantStars;
+  world.G.equips = S.equips;
+  world.G.gemSlots = S.gemSlots;
+  world.G.buildings = S.buildings;
+  world.G.gems = S.gems;
+  world.G.heroLevel = S.heroLevel;
+  world.G.petId = S.petId;
+  world.G.petLv = S.petLv;
+}
+
+/* ============ 页签 ============ */
+function go(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('on'));
+  const el = $(page); if (el) el.classList.add('on');
+  document.querySelectorAll('.nv').forEach(n => n.classList.toggle('on', n.dataset.p === page));
+  if (page === 'lobby') refreshLobby();
+  if (page === 'dex') refreshDex();
+  if (page === 'gacha') refreshGacha();
+  if (page === 'role') refreshRole();
+  if (page === 'base') refreshBase();
+  if (page === 'stage') refreshStage();
+  if (page !== 'battle') stopLoop();
+}
+window.UI = {
+  go,
+  mode(m) {
+    mode = m;
+    if (m === 'campaign') go('stage');
+    else if (m === 'endless') { toast('无尽模式：开始后无限波次'); startBattle(1, true); }
+    else if (m === 'coop') { toast('双人合作：同一 WiFi 两台设备打开本页'); startBattle(1, false); }
+  },
+  start() { go('stage'); },
+  startStage() { startBattle(selectedStage, false); },
+  pause() { paused = !paused; toast(paused ? '已暂停' : '继续'); },
+  speed() {
+    world.G.speed = world.G.speed === 1 ? 1.5 : world.G.speed === 1.5 ? 2 : 1;
+    const b = document.querySelector('.sideBtn .si');
+    if (b) b.textContent = '×' + world.G.speed;
+  },
+  toggleMonster() { world.G.showMonster = !world.G.showMonster; document.querySelectorAll('.sideBtn')[1].classList.toggle('on', world.G.showMonster); },
+  toggleDamage() { world.G.showDamage = !world.G.showDamage; document.querySelectorAll('.sideBtn')[2].classList.toggle('on', world.G.showDamage); },
+  closePromo() { $('promo').style.display = 'none'; },
+  buyKey(n) {
+    const cost = n * 100;
+    if (S.diamonds < cost) return toast('钻石不足');
+    S.diamonds -= cost; S.keys += n; save(); toast('获得 🔑' + n); refreshGacha(); refreshRes();
+  },
+  draw(mode_, kind) { doDraw(mode_, kind); },
+  rollEquip() {
+    if (S.keys < 3) return toast('钥匙不足');
+    S.keys -= 3;
+    const e = M.rpg.rollEquip();
+    S.inventory.push(e); save(); toast('获得 ' + e.icon + e.name); refreshRole(); refreshRes();
+  },
+  petUpgrade() {
+    const cost = rpg.petUpgradeCost(S.petLv || 1);
+    if (S.gold < cost) return toast('金币不足');
+    S.gold -= cost; S.petLv++; save(); toast('宠物 Lv' + S.petLv); refreshRole(); refreshRes();
+  },
+  buildUp(id) {
+    const lv = S.buildings[id] || 0;
+    const cost = baseMod.upgradeCost(id, lv);
+    if (S.gold < cost) return toast('金币不足');
+    if (lv >= baseMod.buildingById(id).maxLv) return toast('已满级');
+    S.gold -= cost; S.buildings[id] = lv + 1; save(); toast('升级成功'); refreshBase(); refreshRes();
+  },
+  mapSelect(i) {
+    world.setMap(i); S.mapIndex = i; save(); toast('切换到 ' + mapsMod.getMap(i).name); refreshBase();
+  },
+  collect() {
+    const r = baseMod.offlineReward(S.buildings, S.lastCollect, Date.now());
+    S.lastCollect = Date.now();
+    S.gold += r.gold + Math.floor(r.sun * 0.3);
+    S.keys += r.keys; save(); toast('领取离线收益 🪙' + r.gold); refreshBase(); refreshRes();
+  },
+  exportSave() {
+    const txt = JSON.stringify(S);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('存档已复制到剪贴板'));
+    else prompt('复制存档：', txt);
+  },
+  importSave() {
+    const txt = prompt('粘贴存档 JSON：');
+    if (!txt) return;
+    try {
+      const d = JSON.parse(txt);
+      S = Object.assign(defaultSave(), d); save(); syncWorldSave(); toast('导入成功'); refreshAll();
+    } catch (e) { toast('存档格式错误'); }
+  },
+  gemMerge(id, lv) {
+    try {
+      const r = gems.mergeGem(S, id, lv || 1);
+      save(); toast('合成 → ' + id + ' Lv' + r.newLv); refreshRole();
+    } catch (e) { toast(e.message); }
+  },
+  gemSocket(uid, slotIdx, gid, glv) {
+    try {
+      gems.socketGem(S, uid, slotIdx, gid, glv);
+      save(); toast('镶嵌成功'); refreshRole(); syncWorldSave();
+    } catch (e) { toast(e.message); }
+  },
+};
+
+/* ============ 资源条 ============ */
+function refreshRes() {
+  $('res').innerHTML =
+    '<span class="chip">💎 <b>' + fmt(S.diamonds) + '</b></span>' +
+    '<span class="chip">🪙 <b>' + fmt(S.gold) + '</b></span>' +
+    '<span class="chip">🔑 <b>' + fmt(S.keys) + '</b></span>' +
+    '<span class="chip">❤ <b>Lv' + (S.heroLevel || 1) + '</b></span>';
+}
+
+/* ============ 大厅 ============ */
+function refreshLobby() {
+  refreshRes();
+  $('lobbyBadges').innerHTML =
+    '<span class="chip">💎 ' + fmt(S.diamonds) + '</span>' +
+    '<span class="chip">🪙 ' + fmt(S.gold) + '</span>' +
+    '<span class="chip">🔑 ' + fmt(S.keys) + '</span>';
+  const power = rpg.combatPower(S.heroLevel || 1, S.equips, S.petId, S.petLv || 1);
+  $('heroLv').textContent = 'Lv' + (S.heroLevel || 1);
+  $('heroPower').textContent = '⚡ 战力 ' + fmt(power) + ' · 收集 ' + collect.collectionRate(S).rate + '%';
+  const need = rpg.expForLevel(S.heroLevel || 1);
+  $('heroExpBar').style.width = Math.min(100, ((S.heroExp || 0) / need) * 100) + '%';
+  const rank = (S.bestStage || 1);
+  $('rankList').innerHTML =
+    '<div class="stageCard"><div class="num">1</div><div class="info"><div class="n">本机玩家</div>' +
+    '<div class="d">最高第 ' + rank + ' 关 · 累计击杀 ' + fmt(S.totalKill || 0) + '</div></div></div>';
+}
+
+/* ============ 关卡选择 ============ */
+function refreshStage() {
+  const list = campaign.stageListView(S);
+  $('stageTotal').textContent = '总星 ' + list.reduce((a, b) => a + b.stars, 0) + '/30';
+  $('stageList').innerHTML = list.map(st =>
+    '<div class="stageCard ' + (st.locked ? 'lock' : '') + ' ' + (selectedStage === st.id ? 'sel' : '') + '" data-id="' + st.id + '">' +
+      '<div><div class="num">' + st.id + '</div><div class="stars">' +
+        '★'.repeat(st.stars) + '☆'.repeat(3 - st.stars) + '</div></div>' +
+      '<div class="info"><div class="n">' + st.name + (st.final ? ' 👑' : '') + '</div>' +
+        '<div class="d">' + st.desc + '</div>' +
+        '<div class="m">地图' + (st.mapIndex + 1) + ' · ' + st.waves + '波 · 难度×' + st.hpMul + '</div></div>' +
+      (st.locked ? '<div style="font-size:20px">🔒</div>' : '') +
+    '</div>').join('');
+  document.querySelectorAll('#stageList .stageCard').forEach(c => {
+    c.onclick = () => {
+      const id = +c.dataset.id;
+      const st = list.find(x => x.id === id);
+      if (st.locked) return toast('先通关上一关');
+      selectedStage = id; refreshStage();
+    };
+  });
+}
+
+/* ============ 开始战斗 ============ */
+function startBattle(stage, endless) {
+  syncWorldSave();
+  world.reset();
+  world.G.stage = stage;
+  world.G.speed = 1;
+  if (endless) {
+    world.G.waveTotal = 999;
+  } else {
+    const st = campaign.stageById(stage);
+    world.G.waveTotal = st.waves;
+    world.setMap(st.map);
+  }
+  paused = false;
+  go('battle');
+  setTimeout(() => { fitCanvas(); buildDock(); refreshBattleHUD(); }, 60);
+  toast(endless ? '无尽模式：开始！' : ('第 ' + stage + ' 关：' + campaign.stageById(stage).name));
+}
+
+function fitCanvas() {
+  const page = $('battle');
+  const rw = page.clientWidth, rh = page.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const VH = world.G.VH || 1000;
+  const VW = worldMod.VW;
+  const scale_ = Math.min(rw / VW, rh / VH);
+  const w = VW * scale_, h = VH * scale_;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  scale = scale_;
+  ctx.setTransform(dpr * scale_, 0, 0, dpr * scale_, 0, 0);
+}
+
+/* ============ 卡槽 ============ */
+function buildDock() {
+  const G = world.G;
+  $('dockGrid').innerHTML = worldMod.PLANTS.map(p => {
+    const st = (G.stars && G.stars[p.id]) || 0;
+    const cd = G.cds[p.id] || 0;
+    return '<div class="pcard ' + (G.selected === p.id ? 'sel' : '') + ' ' + (G.sun < p.cost ? 'poor' : '') + ' ' + (cd > 0 ? 'cd' : '') + '" data-id="' + p.id + '">' +
+      '<span class="pe">' + p.emoji + '</span><span class="pn">' + p.name + '</span><span class="pc">☀' + p.cost + '</span>' +
+      '<span class="st">' + '★'.repeat(st) + '</span>' +
+      (cd > 0 ? '<div class="cdtxt">' + cd.toFixed(1) + '</div>' : '') + '</div>';
+  }).join('');
+  document.querySelectorAll('#dockGrid .pcard').forEach(c => {
+    c.onclick = () => {
+      world.selectCard(c.dataset.id);
+      buildDock();
+    };
+  });
+  $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
+  $('dockTip').textContent = G.selected ? ('已选「' + worldMod.PMAP[G.selected].name + '」→ 点地面空地种下') : '点卡片选植物，再点地面种下';
+}
+
+/* ============ 战斗 HUD ============ */
+function refreshBattleHUD() {
+  const G = world.G;
+  $('bStageTag').textContent = mode === 'endless' ? ('无尽 第' + G.wave + '波') : ('第' + G.stage + '关');
+  $('bProg').style.width = (G.prog * 100) + '%';
+  $('bProgTxt').textContent = Math.round(G.prog * 100) + '%';
+  $('bRes').innerHTML =
+    '<span class="chip">🪙 <b>' + fmt(G.gold) + '</b></span>' +
+    '<span class="chip">☀ <b>' + fmt(G.sun) + '</b></span>' +
+    '<span class="chip">🧟 <b>' + G.kills + '</b></span>';
+  $('bLv').textContent = 'Lv' + G.level;
+  $('bExp').style.width = Math.min(100, (G.exp / G.expNext) * 100) + '%';
+  $('bHp').textContent = Math.max(0, Math.round(G.hp));
+}
+
+/* ============ 主循环 ============ */
+function stopLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = null; }
+function loop(ts) {
+  rafId = requestAnimationFrame(loop);
+  const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+  lastTs = ts;
+  if (!paused) {
+    world.update(dt);
+    if (world.G.choosing) { showChoose(); world.G.choosing = false; }
+    if (world.G.over) { world.G.over = false; showOver(); }
+  }
+  try { render.draw(ctx, world); } catch (e) { console.error(e); }
+  refreshBattleHUD();
+  buildDock();
+}
+
+/* ============ 图鉴 ============ */
+function refreshDex() {
+  refreshRes();
+  const list = collect.dexView(S);
+  const cr = collect.collectionRate(S);
+  $('dexSub').textContent = '收集 ' + cr.owned + '/12 · 总星 ' + cr.stars + '/60';
+  $('dexRateN').textContent = cr.rate + '%';
+  $('dexBar').style.width = cr.rate + '%';
+  const PL = worldMod.PLANTS;
+  $('dexGrid').innerHTML = list.map((v, i) => {
+    const p = PL[i] || { name: v.pid, emoji: '🌱' };
+    return '<div class="dCard ' + (v.owned ? 'own' : '') + '" data-pid="' + v.pid + '">' +
+      '<div class="dtop"><span class="star">' + '★'.repeat(v.star) + '</span><span style="color:' + v.rarityColor + '">' + v.rarityLabel + '</span></div>' +
+      '<div class="art">' + p.emoji + '</div><div class="nm">' + p.name + '</div>' +
+      '<div class="shardBar"><i style="width:' + (v.progress * 100) + '%;background:' + v.rarityColor + '"></i></div>' +
+      '<div class="st">' + (v.owned ? ('碎片 ' + v.shards + '/' + (v.needNext || 'MAX')) : ('碎片 ' + v.shards + '/' + v.unlockCost)) + '</div>' +
+      (v.canUnlock || v.canStar ? '<div class="ready">可升级!</div>' : '') + '</div>';
+  }).join('');
+  document.querySelectorAll('#dexGrid .dCard').forEach(c => {
+    c.onclick = () => {
+      const v = list.find(x => x.pid === c.dataset.pid);
+      if (S.shardUniversal > 0) {
+        try {
+          const r = collect.convertShard(S, v.pid, S.shardUniversal);
+          save(); toast('投入 ' + r.amount + ' 通用碎片'); refreshDex();
+        } catch (e) { toast(e.message); }
+      } else {
+        toast(v.pid + '：碎片 ' + v.shards + (v.owned ? '/' + v.needNext : '/' + v.unlockCost));
+      }
+    };
+  });
+}
+
+/* ============ 抽奖 ============ */
+function doDraw(mode_, kind) {
+  const n = mode_ === '10' ? 10 : 1;
+  const freeKey = kind === 'epic' ? 'freeEpic' : 'freeNormal';
+  let free = false;
+  if (mode_ === 'free') {
+    if (!S[freeKey]) return toast('今日免费次数已用完');
+    S[freeKey] = false; free = true;
+  } else {
+    const cost = (kind === 'epic' ? 1 : 5) * n;
+    if (S.keys < cost) return toast('钥匙不足，需要 🔑' + cost);
+    S.keys -= cost;
+  }
+  const results = [];
+  for (let i = 0; i < n; i++) {
+    S.pityGacha = (S.pityGacha || 0) + 1;
+    const pity = S.pityGacha >= 10;
+    if (pity) S.pityGacha = 0;
+    const r = collect.rollOnce(S, pity ? () => {
+      const hi = collect.PLANT_POOL.filter(x => x.rarity === 'epic' || x.rarity === 'legend');
+      const pick = hi[Math.floor(Math.random() * hi.length)];
+      let acc = 0;
+      const total = collect.PLANT_POOL.reduce((s, x) => s + x.weight, 0);
+      for (const x of collect.PLANT_POOL) { acc += x.weight; if (x.pid === pick.pid) break; }
+      return acc / total;
+    } : undefined);
+    // 顺带掉宝石
+    if (Math.random() < 0.25) {
+      const gd = gems.rollGemDrop();
+      gems.grantGem(S, gd.gemId, gd.lv);
+    }
+    r.pity = pity;
+    results.push(r);
+  }
+  save();
+  S.recent = results.concat(S.recent || []).slice(0, 12);
+  save();
+  showGachaResult(results);
+  refreshGacha(); refreshRes(); syncWorldSave();
+}
+
+function refreshGacha() {
+  refreshRes();
+  $('gKeys').textContent = fmt(S.keys);
+  $('gDia').textContent = fmt(S.diamonds);
+  const p = S.pityGacha || 0;
+  $('gPity1').style.width = (p / 10 * 100) + '%';
+  $('gPity2').style.width = (p / 10 * 100) + '%';
+  $('gPityTxt1').textContent = '剩余 ' + (10 - p) + ' 次必得稀有宝石 ' + p + '/10';
+  $('gPityTxt2').textContent = '剩余 ' + (10 - p) + ' 次必得史诗宝石 ' + p + '/10';
+  const PL = worldMod.PMAP;
+  $('recentList').innerHTML = (S.recent || []).slice(0, 6).map(r => {
+    const pdef = PL[r.pid] || { name: r.pid, emoji: '🌱' };
+    const rc = { common: '#9aa7b5', rare: '#4fa8e8', epic: '#a855f0', legend: '#f0b32a' }[r.rarity] || '#9aa7b5';
+    return '<div class="chip" style="border:1px solid ' + rc + ';margin:0 4px 6px 0">' + pdef.emoji + ' ' + pdef.name + ' +' + r.amount + '</div>';
+  }).join('');
+}
+
+/* ============ 角色 ============ */
+function refreshRole() {
+  refreshRes();
+  const lv = S.heroLevel || 1;
+  const power = rpg.combatPower(lv, S.equips, S.petId, S.petLv || 1);
+  const hb = rpg.heroStats(lv);
+  const eb = rpg.equipBonus(S.equips);
+  const gb = gems.gemBonusTotal(S);
+  $('rLevel').textContent = 'Lv' + lv;
+  $('rPower').textContent = '⚡ 战力 ' + fmt(power) + ' · 碎片 ' + Object.keys(S.plantStars).filter(k => S.plantStars[k] > 0).length + '/12';
+  const need = rpg.expForLevel(lv);
+  $('rExpBar').style.width = Math.min(100, ((S.heroExp || 0) / need) * 100) + '%';
+  $('rExpTxt').textContent = 'EXP ' + fmt(S.heroExp || 0) + ' / ' + fmt(need);
+  $('rStats').innerHTML =
+    '<div class="stat"><div class="k">攻击力</div><div class="v">' + Math.round(hb.atk + eb.atk + gb.atk) + '</div></div>' +
+    '<div class="stat"><div class="k">生命值</div><div class="v">' + Math.round(hb.hp + eb.hp + gb.hp) + '</div></div>' +
+    '<div class="stat"><div class="k">暴击率</div><div class="v">' + Math.round((hb.critRate + eb.critRate + gb.critRate / 100) * 100) + '%</div></div>' +
+    '<div class="stat"><div class="k">暴击伤害</div><div class="v">' + Math.round((hb.critDmg + eb.critDmg + gb.critDmg / 100) * 100) + '%</div></div>';
+  // 装备
+  $('rEquips').innerHTML = rpg.EQUIP_SLOTS.map(sl => {
+    const e = S.equips[sl.key];
+    return '<div class="eqCell" data-slot="' + sl.key + '"><div class="ei">' + (e ? e.icon : sl.icon) + '</div>' +
+      '<div class="en">' + (e ? e.name : sl.name) + '</div></div>';
+  }).join('');
+  document.querySelectorAll('#rEquips .eqCell').forEach(c => {
+    c.onclick = () => {
+      const slot = c.dataset.slot, e = S.equips[slot];
+      if (!e) return toast('该部位还没装备');
+      const inv = S.inventory || [];
+      inv.push(e); delete S.equips[slot]; save(); toast('已卸下'); refreshRole(); syncWorldSave();
+    };
+  });
+  // 背包（可穿戴）
+  $('rInvCount').textContent = (S.inventory || []).length + ' 件';
+  $('rInventory').innerHTML = (S.inventory || []).slice(-18).map((e, i) => {
+    const rc = rpg.rarityOf(e.rarity).color;
+    return '<div class="gemCard" data-uid="' + e.uid + '" style="border-color:' + rc + '"><div class="gi">' + e.icon + '</div>' +
+      '<div class="gn">' + e.name + '</div><div class="gc">' + e.stat + '+' + e.value + '</div></div>';
+  }).join('');
+  document.querySelectorAll('#rInventory .gemCard').forEach(c => {
+    c.onclick = () => {
+      const e = (S.inventory || []).find(x => x.uid === c.dataset.uid);
+      if (!e) return;
+      const old = S.equips[e.slot];
+      S.equips[e.slot] = e;
+      S.inventory = S.inventory.filter(x => x !== e);
+      if (old) S.inventory.push(old);
+      save(); toast('已穿戴'); refreshRole(); syncWorldSave();
+    };
+  });
+  // 宠物
+  $('rPets').innerHTML = rpg.PETS.map(p => {
+    const owned = (S.pets || []).indexOf(p.id) >= 0;
+    const on = S.petId === p.id;
+    return '<div class="petCard ' + (owned ? '' : 'lock') + ' ' + (on ? 'on' : '') + '" data-id="' + p.id + '">' +
+      '<div class="pi">' + p.icon + '</div><div class="pn">' + p.name + '</div></div>';
+  }).join('');
+  document.querySelectorAll('#rPets .petCard').forEach(c => {
+    c.onclick = () => {
+      const id = c.dataset.id;
+      if ((S.pets || []).indexOf(id) < 0) {
+        if (S.keys < 8) return toast('领养需要 🔑8');
+        S.keys -= 8; S.pets.push(id);
+        if (!S.petId) S.petId = id;
+      } else {
+        S.petId = id;
+      }
+      save(); toast('已出战'); refreshRole(); syncWorldSave();
+    };
+  });
+  // 宝石（本命契合）
+  $('rGems').innerHTML = gems.GEM_TYPES.map(g => {
+    const inv = gems.gemInventory(S, g.id);
+    const lv = inv.byLv[1] > 0 ? 1 : (Object.keys(inv.byLv)[0] || 1);
+    return '<div class="gemCard" data-gid="' + g.id + '" style="border-color:' + g.color + '">' +
+      '<div class="gi">' + g.icon + '</div><div class="gn">' + g.name + '</div>' +
+      '<div class="gc">×' + inv.total + '</div></div>';
+  }).join('');
+  document.querySelectorAll('#rGems .gemCard').forEach(c => {
+    c.onclick = () => {
+      const gid = c.dataset.gid;
+      const inv = gems.gemInventory(S, gid);
+      // 优先合成 3 个同级
+      for (const lv of Object.keys(inv.byLv)) {
+        if (inv.byLv[lv] >= 3) {
+          try {
+            const r = gems.mergeGem(S, gid, +lv);
+            save(); toast('合成 → Lv' + r.newLv); refreshRole(); syncWorldSave(); return;
+          } catch (e) {}
+        }
+      }
+      toast(gems.gemById(gid).affinityName + '：本命契合 ' + (worldMod.PLANTS.find(p => p.id === gems.gemById(gid).affinity) || {}).name);
+    };
+  });
+}
+
+/* ============ 基地 ============ */
+function refreshBase() {
+  refreshRes();
+  const bl = S.buildings || {};
+  const bonus = baseMod.totalBonus(bl);
+  $('baseLevel').textContent = '总等级 ' + baseMod.baseLevel(bl);
+  const off = baseMod.offlineReward(bl, S.lastCollect, Date.now());
+  const mn = Math.floor(off.seconds / 60), hh = Math.floor(mn / 60);
+  $('offlineTime').textContent = (hh > 0 ? hh + '小时' : '') + (mn % 60) + '分钟' + (off.capped ? '（已达' + off.capHours + 'h上限）' : '');
+  $('offlineGains').innerHTML = '<span class="chip">☀ ' + off.sun + '</span><span class="chip">🪙 ' + off.gold + '</span><span class="chip">🔑 ' + off.keys + '</span>';
+  $('baseBonus').innerHTML =
+    '<div class="stat"><div class="k">阳光/分</div><div class="v">' + bonus.sunPerMin + '</div></div>' +
+    '<div class="stat"><div class="k">金币/分</div><div class="v">' + bonus.goldPerMin + '</div></div>' +
+    '<div class="stat"><div class="k">钥匙/分</div><div class="v">' + (Math.round(bonus.keyPerMin * 100) / 100) + '</div></div>' +
+    '<div class="stat"><div class="k">植物增伤</div><div class="v">' + Math.round(bonus.plantDmg * 100) + '%</div></div>' +
+    '<div class="stat"><div class="k">英雄增攻</div><div class="v">' + Math.round(bonus.heroAtk * 100) + '%</div></div>' +
+    '<div class="stat"><div class="k">离线上限</div><div class="v">' + bonus.offlineCapHours + 'h</div></div>';
+  $('baseBuildings').innerHTML = baseMod.BUILDINGS.map(b => {
+    const lv = bl[b.id] || 0;
+    const cost = baseMod.upgradeCost(b.id, lv);
+    const max = lv >= b.maxLv;
+    return '<div class="bCard ' + (max ? 'max' : '') + '" data-id="' + b.id + '"><div class="bi">' + b.icon + '</div>' +
+      '<div class="info"><div class="n">' + b.name + ' Lv' + lv + '</div><div class="d">' + b.desc + '</div></div>' +
+      '<div class="cost">' + (max ? '满级' : '🪙' + fmt(cost)) + '</div></div>';
+  }).join('');
+  document.querySelectorAll('#baseBuildings .bCard').forEach(c => c.onclick = () => UI.buildUp(c.dataset.id));
+  $('baseMaps').innerHTML = mapsMod.MAPS.map((m, i) =>
+    '<div class="stageCard ' + ((S.mapIndex || 0) === i ? 'sel' : '') + '" data-i="' + i + '">' +
+    '<div class="info"><div class="n">' + m.name + '</div><div class="d">' + m.subtitle + '</div></div></div>').join('');
+  document.querySelectorAll('#baseMaps .stageCard').forEach(c => c.onclick = () => UI.mapSelect(+c.dataset.i));
+  $('saveMeta').innerHTML =
+    '<div class="r"><span class="k">存档版本</span><span class="v">v1 · rev ' + (S.rev || 0) + '</span></div>' +
+    '<div class="r"><span class="k">本机存档</span><span class="v">localStorage</span></div>' +
+    '<div class="r"><span class="k">已通关</span><span class="v">' + (S.clearedStages || []).length + '/10</span></div>' +
+    '<div class="r"><span class="k">累计击杀</span><span class="v">' + fmt(S.totalKill || 0) + '</span></div>';
+}
+
+/* ============ 弹层 ============ */
+function showMask(html) {
+  $('sheet').innerHTML = html;
+  $('mask').classList.add('on');
+}
+function closeMask() { $('mask').classList.remove('on'); }
+$('mask').onclick = e => { if (e.target === $('mask')) closeMask(); };
+
+function showGachaResult(results) {
+  const PL = worldMod.PMAP;
+  const rc = { common: '#9aa7b5', rare: '#4fa8e8', epic: '#a855f0', legend: '#f0b32a' };
+  const items = results.map(r => {
+    const p = PL[r.pid] || { name: r.pid, emoji: '🌱' };
+    return '<div class="rItem ' + (r.isNew ? 'new' : '') + '" style="border-color:' + rc[r.rarity] + '">' +
+      (r.isNew ? '<div class="tag">NEW</div>' : (r.upgraded ? '<div class="tag" style="background:#ffd24d">升星</div>' : '')) +
+      '<div class="ei">' + p.emoji + '</div><div class="nm">' + p.name + '</div>' +
+      '<div class="am">碎片 +' + r.amount + '</div><div class="star">' + '★'.repeat(r.star) + '</div></div>';
+  }).join('');
+  const news = results.filter(r => r.isNew).length;
+  showMask('<div class="st">' + (news ? ('解锁 ' + news + ' 种新植物!') : '宝箱结果') + '</div>' +
+    '<div class="resultGrid">' + items + '</div>' +
+    '<div class="btn green" onclick="closeMask()">确 定</div>');
+}
+
+function showChoose() {
+  const choices = world.G.choices || [];
+  const html = choices.map(a =>
+    '<div class="rItem" data-cid="' + a.id + '" style="cursor:pointer">' +
+      (a.tag === '新' ? '<div class="tag">新</div>' : '') +
+      '<div class="ei">' + a.art + '</div><div class="nm">' + a.name + '</div><div class="am">' + a.desc + '</div></div>').join('');
+  showMask('<div class="st">选择能力</div><div class="resultGrid">' + html + '</div>');
+  document.querySelectorAll('#sheet [data-cid]').forEach(c => {
+    c.onclick = () => {
+      const a = choices.find(x => x.id === c.dataset.cid);
+      if (a) world.applyAbility(a);
+      closeMask();
+    };
+  });
+}
+
+function showOver() {
+  const G = world.G;
+  // 结算：记录关卡、星级、宝石掉落
+  if (mode === 'campaign' && G.hp > 0) {
+    const st = campaign.stageById(G.stage);
+    const result = {
+      success: G.hp > 0,
+      leaks: G.leaks || 0,
+      timeSec: G.time,
+      kills: G.kills,
+      sunUsed: G.sunUsed || 0,
+      plantsPlaced: G.plantsPlaced || 0,
+    };
+    const grade = campaign.grade(result, st);
+    campaign.recordClear(S, G.stage, grade.stars);
+    for (let i = 0; i < 1 + Math.floor(G.stage / 3); i++) {
+      const d = gems.rollGemDrop(); gems.grantGem(S, d.gemId, d.lv);
+    }
+  }
+  S.totalKill = (S.totalKill || 0) + G.kills;
+  S.bestStage = Math.max(S.bestStage || 1, G.stage);
+  S.gold += G.gold;
+  save();
+  const reason = G.hp > 0 ? '通关成功!' : '家被攻破了';
+  showMask('<div class="st">' + reason + '</div>' +
+    '<div style="text-align:center;color:#c9b48e;font-size:13px;line-height:1.9;margin:14px 0">' +
+    '到达第 ' + G.stage + ' 关 · 等级 Lv' + G.level + '<br>击杀 ' + G.kills + ' 只僵尸 · 获得 🪙' + fmt(G.gold) + '</div>' +
+    '<div class="btn green" onclick="closeMask();UI.startStage()">再玩一次</div>' +
+    '<div class="btn wood" onclick="closeMask();UI.go(\'lobby\')">回主界面</div>');
+}
+
+/* ============ 战斗输入 ============ */
+function canvasPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  const t = e.touches ? e.touches[0] : e;
+  return { x: (t.clientX - r.left) / scale, y: (t.clientY - r.top) / scale };
+}
+function onCanvasTap(e) {
+  if (paused) return;
+  const pt = canvasPoint(e);
+  world.G.hoverX = pt.x; world.G.hoverY = pt.y;
+  if (!world.G.selected) return toast('先点下方卡片选植物');
+  world.plantAtPoint(pt.x, pt.y);
+  buildDock();
+}
+canvas.addEventListener('mousedown', onCanvasTap);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); onCanvasTap(e); }, { passive: false });
+canvas.addEventListener('mousemove', e => { const pt = canvasPoint(e); world.G.hoverX = pt.x; world.G.hoverY = pt.y; });
+canvas.addEventListener('touchmove', e => { const pt = canvasPoint(e); world.G.hoverX = pt.x; world.G.hoverY = pt.y; }, { passive: true });
+
+/* ============ toast ============ */
+let toastT = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('show'), 1500);
+}
+window.closeMask = closeMask;
+
+/* ============ resize & 启动 ============ */
+window.addEventListener('resize', () => {
+  if ($('battle').classList.contains('on')) fitCanvas();
+});
+
+syncWorldSave();
+refreshAll();
+function refreshAll() {
+  refreshRes(); refreshLobby(); refreshStage(); refreshDex(); refreshGacha(); refreshRole(); refreshBase();
+}
+fitCanvas();
+requestAnimationFrame(loop);
