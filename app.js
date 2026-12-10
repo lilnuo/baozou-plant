@@ -20,6 +20,7 @@ function defaultSave() {
     diamonds: 99999999, gold: 8207, keys: 20,
     level: 1, exp: 0,
     stars: {}, plantShards: {}, plantStars: {}, shardUniversal: 0,
+    ownedPlants: { sun: true, pea: true }, plantBoosts: {},
     pityGacha: 0, pityNormal: 0, pityEpic: 1, freeNormal: true, freeEpic: true,
     heroLevel: 1, heroExp: 0, equips: {}, inventory: [],
     petId: null, petLv: 1, pets: [],
@@ -69,6 +70,8 @@ function syncWorldSave() {
   world.G.buildings = S.buildings;
   world.G.gems = S.gems;
   world.G.heroLevel = S.heroLevel;
+  world.G.ownedPlants = S.ownedPlants || { sun: true, pea: true };
+  world.G.plantBoosts = S.plantBoosts || {};
   world.G.petId = S.petId;
   world.G.petLv = S.petLv;
 }
@@ -229,14 +232,22 @@ function startBattle(stage, endless) {
     world.setMap(st.map);
   }
   paused = false;
-  // 开局给足阳光 + 预置一株射手，避免"打不动"
-  world.G.sun = Math.max(world.G.sun, 260);
+  // 开局给足阳光，但植物靠三选一获得
+  world.G.sun = Math.max(world.G.sun, 200);
   world.G.hp = Math.max(world.G.hp, 5200);
-  if (world.G.slots.length > 3 && !world.G.slots[2].plant) {
-    world.doPlant(world.G.slots[2], 'pea');
-  }
+  // 同步已解锁植物到 world
+  world.G.ownedPlants = S.ownedPlants || { sun: true, pea: true };
+  world.G.plantBoosts = S.plantBoosts || {};
   go('battle');
-  setTimeout(() => { fitCanvas(); buildDock(); refreshBattleHUD(); }, 60);
+  setTimeout(() => {
+    fitCanvas(); buildDock(); refreshBattleHUD();
+    // 开局先来一次三选一（让玩家选初始植物）
+    world.G.choosing = true;
+    world.G.choices = worldMod.getOwned ? world.G.choices : world.G.choices;
+    // 直接生成选项
+    world.G.choices = window.MOD.rogue.rollChoices(world.G.ownedPlants, world.G.plantBoosts, Math.random, 'initial');
+    showChoose(true);
+  }, 80);
   toast(endless ? '无尽模式：开始！' : ('第 ' + stage + ' 关：' + campaign.stageById(stage).name));
 }
 
@@ -259,7 +270,8 @@ function fitCanvas() {
 /* ============ 卡槽 ============ */
 function buildDock() {
   const G = world.G;
-  $('dockGrid').innerHTML = worldMod.PLANTS.map(p => {
+  const owned = G.ownedPlants || {};
+  $('dockGrid').innerHTML = worldMod.PLANTS.filter(p => owned[p.id]).map(p => {
     const st = (G.stars && G.stars[p.id]) || 0;
     const cd = G.cds[p.id] || 0;
     return '<div class="pcard ' + (G.selected === p.id ? 'sel' : '') + ' ' + (G.sun < p.cost ? 'poor' : '') + ' ' + (cd > 0 ? 'cd' : '') + '" data-id="' + p.id + '">' +
@@ -300,7 +312,7 @@ function loop(ts) {
   lastTs = ts;
   if (!paused) {
     world.update(dt);
-    if (world.G.choosing) { showChoose(); world.G.choosing = false; }
+    if (world.G.choosing) { showChoose(false); world.G.choosing = false; }
     if (world.G.over) { world.G.over = false; showOver(); }
   }
   try { render.draw(ctx, world); } catch (e) { console.error(e); }
@@ -556,17 +568,29 @@ function showGachaResult(results) {
     '<div class="btn green" onclick="closeMask()">确 定</div>');
 }
 
-function showChoose() {
+function showChoose(initial) {
   const choices = world.G.choices || [];
-  const html = choices.map(a =>
-    '<div class="rItem" data-cid="' + a.id + '" style="cursor:pointer">' +
-      (a.tag === '新' ? '<div class="tag">新</div>' : '') +
-      '<div class="ei">' + a.art + '</div><div class="nm">' + a.name + '</div><div class="am">' + a.desc + '</div></div>').join('');
-  showMask('<div class="st">选择能力</div><div class="resultGrid">' + html + '</div>');
-  document.querySelectorAll('#sheet [data-cid]').forEach(c => {
+  const html = choices.map((a, i) =>
+    '<div class="rItem" data-idx="' + i + '" style="cursor:pointer;border-color:' + (a.rarityColor || '#a6e83f') + '">' +
+      (a.tag ? '<div class="tag">' + a.tag + '</div>' : '') +
+      '<div class="ei">' + (a.icon || a.art || '🌱') + '</div>' +
+      '<div class="nm">' + (a.title || a.name) + '</div>' +
+      '<div class="am">' + a.desc + '</div>' +
+      '<div class="star">' + (a.type === 'unlock' ? '解锁新植物' : (a.name || '强化') + (a.level || 1) + '级') + '</div>' +
+    '</div>').join('');
+  showMask('<div class="st">' + (initial ? '选择初始植物' : '积分够了！三选一') + '</div>' +
+    '<div style="text-align:center;color:#c9b48e;font-size:12px;margin:8px 0">' +
+    (initial ? '选一株植物开始战斗' : '选一个新植物或强化已有植物') + '</div>' +
+    '<div class="resultGrid">' + html + '</div>');
+  document.querySelectorAll('#sheet [data-idx]').forEach(c => {
     c.onclick = () => {
-      const a = choices.find(x => x.id === c.dataset.cid);
-      if (a) world.applyAbility(a);
+      const a = choices[+c.dataset.idx];
+      if (a) {
+        window.MOD.rogue.applyChoice(S, a);       // 写入存档
+        world.applyAbility(a);                     // 写入运行时
+        save(); syncWorldSave(); buildDock(); refreshBattleHUD();
+        toast(a.type === 'unlock' ? ('解锁 ' + a.name + '!') : ('强化 ' + a.title + ' ' + a.name));
+      }
       closeMask();
     };
   });
