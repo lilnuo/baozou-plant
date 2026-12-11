@@ -27,7 +27,7 @@ function defaultSave() {
     gems: {}, gemSlots: {},
     buildings: {}, lastCollect: Date.now(),
     clearedStages: [], stageStars: {},
-    bestStage: 1, totalKill: 0, rev: 0,
+    bestStage: 1, totalKill: 0, rev: 0, savedAt: 0, lastStage: 1,
     recent: [],
   };
 }
@@ -40,8 +40,28 @@ function loadSave() {
   return defaultSave();
 }
 function save() {
-  S.rev++;
+  S.rev = (S.rev || 0) + 1;
+  S.savedAt = Date.now();
   try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {}
+}
+
+/* 战斗中自动落盘：每 5 秒 + 切后台/关页面时，金币按增量入账不重复 */
+let bankedGold = 0;
+function autosave() {
+  try {
+    if (world && world.G && world.G.stage) {
+      const cur = Math.floor(world.G.gold || 0);
+      if (cur > bankedGold) { S.gold += (cur - bankedGold); bankedGold = cur; }
+      S.lastStage = Math.max(S.lastStage || 1, world.G.stage || 1);
+    }
+    save();
+  } catch (e) {}
+}
+function startAutosave() {
+  setInterval(autosave, 5000);
+  window.addEventListener('pagehide', autosave);
+  window.addEventListener('beforeunload', autosave);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(); });
 }
 function fmt(n) {
   n = Math.floor(n || 0);
@@ -314,6 +334,7 @@ function startBattle(stage, endless) {
     world.G.oneStage = true;       // 单关模式：进度满 100% 自动结算退出
   }
   paused = false;
+  bankedGold = 0;
   // 开局给足阳光，但植物靠三选一获得
   world.G.sun = Math.max(world.G.sun, 200);
   world.G.hp = Math.max(world.G.hp, 2600);
@@ -706,9 +727,17 @@ function refreshBase() {
     '<div class="stageCard ' + ((S.mapIndex || 0) === i ? 'sel' : '') + '" data-i="' + i + '">' +
     '<div class="info"><div class="n">' + m.name + '</div><div class="d">' + m.subtitle + '</div></div></div>').join('');
   document.querySelectorAll('#baseMaps .stageCard').forEach(c => c.onclick = () => UI.mapSelect(+c.dataset.i));
+  const savedAt = S.savedAt ? new Date(S.savedAt) : null;
+  const savedTxt = savedAt
+    ? (savedAt.getMonth() + 1) + '/' + savedAt.getDate() + ' ' +
+      String(savedAt.getHours()).padStart(2, '0') + ':' + String(savedAt.getMinutes()).padStart(2, '0')
+    : '未保存';
   $('saveMeta').innerHTML =
     '<div class="r"><span class="k">存档版本</span><span class="v">v1 · rev ' + (S.rev || 0) + '</span></div>' +
     '<div class="r"><span class="k">本机存档</span><span class="v">localStorage</span></div>' +
+    '<div class="r"><span class="k">上次保存</span><span class="v">' + savedTxt + '</span></div>' +
+    '<div class="r"><span class="k">上次关卡</span><span class="v">第 ' + (S.lastStage || 1) + ' 关</span></div>' +
+    '<div class="r"><span class="k">金币</span><span class="v">🪙' + fmt(S.gold || 0) + '</span></div>' +
     '<div class="r"><span class="k">已通关</span><span class="v">' + (S.clearedStages || []).length + '/10</span></div>' +
     '<div class="r"><span class="k">累计击杀</span><span class="v">' + fmt(S.totalKill || 0) + '</span></div>';
 }
@@ -814,7 +843,8 @@ function showOver() {
   }
   S.totalKill = (S.totalKill || 0) + G.kills;
   S.bestStage = Math.max(S.bestStage || 1, G.stage);
-  S.gold += G.gold;
+  S.gold += Math.max(0, Math.floor(G.gold) - bankedGold);   // 只补没入账的部分
+  bankedGold = Math.floor(G.gold);
   save();
   const title = win ? ('第 ' + G.stage + ' 关 通关！') : '家被攻破了';
   const nextId = G.stage + 1;
@@ -880,6 +910,11 @@ window.addEventListener('resize', () => {
 
 /* 把世界里的提示接到页面 toast 上（"只能种在土坑里" 之类才看得见） */
 world.G.onToast = toast;
+
+/* 恢复上次选中的关卡 + 启动自动存档（战斗中每 5 秒 / 切后台 / 关页面都会落盘） */
+selectedStage = Math.min(campaign.MAX_STAGE, Math.max(1, S.lastStage || 1));
+startAutosave();
+save();
 
 syncWorldSave();
 refreshAll();
