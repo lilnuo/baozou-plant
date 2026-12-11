@@ -82,6 +82,8 @@ function go(page) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('on'));
   const el = $(page); if (el) el.classList.add('on');
   document.querySelectorAll('.nv').forEach(n => n.classList.toggle('on', n.dataset.p === page));
+  // 战斗页隐藏全局资源条，别压住「第N关/进度」
+  const resBar = $('res'); if (resBar) resBar.style.display = (page === 'battle') ? 'none' : '';
   if (page === 'lobby') refreshLobby();
   if (page === 'dex') refreshDex();
   if (page === 'gacha') refreshGacha();
