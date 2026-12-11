@@ -2620,6 +2620,7 @@ function createWorld(opts) {
     speed: 1,
     shake: 0,
     selected: null,
+    pendingPlant: null,   // 升级三选一选到植物后，等待玩家点土坑种下
     cds: {},
     hoverX: null,
     hoverY: null,
@@ -2792,6 +2793,7 @@ function createWorld(opts) {
     G.speed = 1;
     G.shake = 0;
     G.selected = null;
+    G.pendingPlant = null;
     G.cds = {};
     G.hoverX = null;
     G.hoverY = null;
@@ -2871,16 +2873,20 @@ function createWorld(opts) {
   }
 
   function plantAtPoint(x, y) {
-    if (!G.selected) return false;
-    const id = G.selected;
+    const free = !G.selected && !!G.pendingPlant;   // 升级获得的植物：免费放置
+    const id = G.selected || G.pendingPlant;
+    if (!id) return false;
     const def = PMAP[id];
-    if (G.sun < def.cost) {
-      if (G.onToast) G.onToast('阳光不足，需要 ☀' + def.cost);
-      return false;
-    }
-    if ((G.cds[id] || 0) > 0) {
-      if (G.onToast) G.onToast('冷却中');
-      return false;
+    if (!def) return false;
+    if (!free) {
+      if (G.sun < def.cost) {
+        if (G.onToast) G.onToast('阳光不足，需要 ☀' + def.cost);
+        return false;
+      }
+      if ((G.cds[id] || 0) > 0) {
+        if (G.onToast) G.onToast('冷却中');
+        return false;
+      }
     }
     if (x < 36 || x > VW - 36 || y < 110 || y > G.VH - 96) {
       if (G.onToast) G.onToast('这里种不了');
@@ -2904,21 +2910,25 @@ function createWorld(opts) {
       if (G.onToast) G.onToast('只能种在土坑里');
       return false;
     }
-    doPlant(slot, id);
+    doPlant(slot, id, free);
     G.selected = null;
+    G.pendingPlant = null;
     return true;
   }
 
-  function doPlant(slot, id) {
+  function doPlant(slot, id, free) {
     if (!slot) return false;
+    if (slot.plant) return false;
     const def = PMAP[id];
     if (!def) return false;
-    if (G.sun < def.cost) {
-      if (G.onToast) G.onToast('阳光不足，需要 ☀' + def.cost);
-      return false;
+    if (!free) {
+      if (G.sun < def.cost) {
+        if (G.onToast) G.onToast('阳光不足，需要 ☀' + def.cost);
+        return false;
+      }
+      G.sun -= def.cost;
+      G.sunUsed = (G.sunUsed || 0) + def.cost;
     }
-    G.sun -= def.cost;
-    G.sunUsed = (G.sunUsed || 0) + def.cost;
     G.plantsPlaced = (G.plantsPlaced || 0) + 1;
     G.cds[id] = def.cd || 1.2;
     const st = (G.stars && G.stars[id]) || 0;
@@ -2941,20 +2951,53 @@ function createWorld(opts) {
       gemReflect: (gp.reflect || 0) / 100,
       reflectDmg: (def.skill === 'reflect' ? 26 + st * 10 : 0) * (1 + (gp.reflect || 0) / 100),
       fuse: def.skill === 'selfdestruct' ? 1.2 : null,
-      hp: baseHp * (1 + st * 0.5) + (gp.hp || 0),
-      hpMax: baseHp * (1 + st * 0.5) + (gp.hp || 0),
+      hp: (baseHp * (1 + st * 0.5) + (gp.hp || 0)) * bm.hp,
+      hpMax: (baseHp * (1 + st * 0.5) + (gp.hp || 0)) * bm.hp,
       cd: 0,
       angle: -Math.PI / 2,
       flash: 0,
       bob: rnd(0, 6.28),
       fire: 0,
       kick: 0,
-      dmgMul: 1 + st * 0.4,
-      rangeMul: 1,
-      rateMul: 1,
+      dmgMul: (1 + st * 0.4) * bm.dmg,
+      rangeMul: bm.range,
+      rateMul: bm.rate,
     };
     burstAt(slot.x, slot.dy - 16, '#b6ff8f', 12);
     G.rings.push({ x: slot.x, y: slot.dy, r: 0, max: 34, life: 0.3, t: 0, color: '#b6ff8f', alive: true });
+    return true;
+  }
+
+  /** 升级三选一：把植物直接种进指定土坑（free=true 不消耗阳光） */
+  function plantInSlot(index, id, free) {
+    const slot = G.slots[index];
+    if (!slot) return false;
+    if (slot.plant) return false;
+    if (!PMAP[id]) return false;
+    (G.ownedPlants || (G.ownedPlants = {}))[id] = true;
+    const ok = doPlant(slot, id, free !== false);
+    if (ok) {
+      G.selected = null;
+      if (G.onToast) G.onToast(PMAP[id].name + ' 已种下');
+    }
+    return ok;
+  }
+
+  /** 选中「植物加成」后，让场上已种下的同类植物立刻吃到强化 */
+  function applyBoostToPlanted(pid) {
+    const bm = ROGUE.boostMul(G, pid);
+    const st = (G.stars && G.stars[pid]) || 0;
+    for (let i = 0; i < G.slots.length; i++) {
+      const p = G.slots[i].plant;
+      if (!p || p.id !== pid) continue;
+      const baseHp = p.def.kind === 'wall' ? 420 : 150;
+      p.dmgMul = (1 + st * 0.4) * bm.dmg;
+      p.rangeMul = bm.range;
+      p.rateMul = bm.rate;
+      p.hpMax = (baseHp * (1 + st * 0.5) + (p.gemHp || 0)) * bm.hp;
+      p.hp = p.hpMax;
+      G.rings.push({ x: G.slots[i].x, y: G.slots[i].dy - 12, r: 6, max: 30, life: 0.3, t: 0, color: '#8fd6ff', alive: true });
+    }
     return true;
   }
 
@@ -3802,6 +3845,8 @@ function createWorld(opts) {
     plantAtPoint: plantAtPoint,
     doPlant: doPlant,
     applyAbility: applyAbility,
+    plantInSlot: plantInSlot,
+    applyBoostToPlanted: applyBoostToPlanted,
     refreshChoices: refreshChoices,
     spawnZombie: spawnZombie,
     snapshot: snapshot,
@@ -4519,7 +4564,7 @@ function drawSlots(ctx, world) {
     }
     if (s.free) continue;
 
-    const hot = !!G.selected;
+    const hot = !!(G.selected || G.pendingPlant);
     const pulse = hot ? 1.05 + Math.sin(G.time * 8) * 0.05 : s.pulse > 0 ? 1 + Math.sin(G.time * 16) * 0.06 : 1;
     ctx.save();
     ctx.translate(s.x, s.dy);

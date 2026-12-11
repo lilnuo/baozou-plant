@@ -291,42 +291,72 @@ function fitCanvas() {
   ctx.setTransform(dpr * scale_, 0, 0, dpr * scale_, 0, 0);
 }
 
-/* ============ 卡槽 ============ */
-let dockSig = '';
+/* ============ 底部状态栏（没有植物卡：植物只来自升级三选一并自动种下） ============ */
 function buildDock() {
   const G = world.G;
-  const owned = G.ownedPlants || {};
-  const list = worldMod.PLANTS.filter(p => owned[p.id]);
-  const sig = list.map(p => p.id + '~' + ((G.stars && G.stars[p.id]) || 0) + '~' +
-      (G.cds[p.id] || 0).toFixed(1) + '~' + (G.sun < p.cost ? 'p' : '')).join('|') +
-    '|sel=' + (G.selected || '') + '|sun=' + Math.floor(G.sun);
-  if (sig !== dockSig) {
-    dockSig = sig;
-    if (!list.length) {
-      $('dockGrid').innerHTML = '<div class="dockEmpty">击杀僵尸攒积分，升级后三选一解锁植物</div>';
-      $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
-      $('dockTip').textContent = '还没有植物：先升级解锁';
-      return;
-    }
-    $('dockGrid').innerHTML = list.map(p => {
-      const st = (G.stars && G.stars[p.id]) || 0;
-      const cd = G.cds[p.id] || 0;
-      return '<div class="pcard ' + (G.selected === p.id ? 'sel' : '') + ' ' + (G.sun < p.cost ? 'poor' : '') + ' ' + (cd > 0 ? 'cd' : '') + '" data-id="' + p.id + '">' +
-        '<span class="pe">' + p.emoji + '</span><span class="pn">' + p.name + '</span><span class="pc">☀' + p.cost + '</span>' +
-        '<span class="st">' + '★'.repeat(st) + '</span>' +
-        (cd > 0 ? '<div class="cdtxt">' + cd.toFixed(1) + '</div>' : '') + '</div>';
-    }).join('');
-  }
+  const planted = G.slots.filter(s => s.plant).length;
+  const owned = Object.keys(G.ownedPlants || {}).length;
   $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
-  $('dockTip').textContent = G.selected ? ('已选「' + worldMod.PMAP[G.selected].name + '」→ 点土坑种下') : '点卡片选植物，再点土坑种下';
+  if (G.pendingPlant) {
+    const pm = worldMod.PMAP[G.pendingPlant];
+    $('dockTip').textContent = '待放置「' + (pm ? pm.name : G.pendingPlant) + '」→ 点一个空土坑种下';
+  } else {
+    $('dockTip').textContent = '打怪攒积分 · 升级三选一（植物 ' + planted + '/' + G.slots.length + ' 坑）';
+  }
 }
-/* 事件委托：卡槽每帧可能重建，逐卡绑定会丢点击 */
-$('dockGrid').addEventListener('click', e => {
-  const c = e.target.closest ? e.target.closest('.pcard') : null;
-  if (!c) return;
-  world.selectCard(c.dataset.id);
-  buildDock();
-});
+
+/** 选一个空坑：没有植物时挑最靠路径的，已有植物时挑离现有植物最远的（铺开） */
+function pickHole() {
+  const G = world.G;
+  const free = [];
+  for (let i = 0; i < G.slots.length; i++) if (!G.slots[i].plant) free.push(i);
+  if (!free.length) return -1;
+  const planted = G.slots.filter(s => s.plant);
+  if (!planted.length) {
+    let bestI = free[0], bestD = 1e9;
+    free.forEach(i => {
+      const s = G.slots[i];
+      let d = 1e9;
+      for (let d0 = 0; d0 < G.path.total; d0 += 10) {
+        const p = world.pathPoint(d0);
+        d = Math.min(d, Math.hypot(p.x - s.x, p.y - s.dy));
+      }
+      if (d < bestD) { bestD = d; bestI = i; }
+    });
+    return bestI;
+  }
+  let bestI = free[0], bestScore = -1;
+  free.forEach(i => {
+    const s = G.slots[i];
+    let md = 1e9;
+    planted.forEach(p => { md = Math.min(md, Math.hypot(p.x - s.x, p.y - s.dy)); });
+    if (md > bestScore) { bestScore = md; bestI = i; }
+  });
+  return bestI;
+}
+
+/** 选中新植物：直接种进土坑；坑满则自动转成强化 */
+function deployPlant(pid) {
+  const G = world.G;
+  const freeCount = G.slots.filter(s => !s.plant).length;
+  const nm = worldMod.PMAP[pid] ? worldMod.PMAP[pid].name : pid;
+  if (!freeCount) {
+    // 坑全满了：这份奖励自动转成该植物的伤害强化
+    window.MOD.rogue.applyChoice(S, { type: 'boost', pid: pid, stat: 'dmg' });
+    save(); syncWorldSave();
+    world.applyBoostToPlanted(pid);
+    toast('土坑已满：' + nm + ' 转为伤害强化');
+    return;
+  }
+  // 上一次选到却没放下的植物，先自动落到最近的空坑，别浪费
+  if (G.pendingPlant && G.pendingPlant !== pid) {
+    const prevIdx = pickHole();
+    if (prevIdx >= 0) world.plantInSlot(prevIdx, G.pendingPlant, true);
+  }
+  // 交给玩家选坑：进入待放置状态，点任意空土坑种下
+  G.pendingPlant = pid;
+  toast('点击一个空土坑，种下「' + nm + '」');
+}
 
 /* ============ 战斗 HUD ============ */
 function refreshBattleHUD() {
@@ -634,8 +664,14 @@ function showChoose(initial) {
       if (a) {
         window.MOD.rogue.applyChoice(S, a);       // 写入存档
         world.applyAbility(a);                     // 写入运行时
-        save(); syncWorldSave(); buildDock(); refreshBattleHUD();
-        toast(a.type === 'unlock' ? ('解锁 ' + a.name + '!') : ('强化 ' + a.title + ' ' + a.name));
+        save(); syncWorldSave();
+        if (a.type === 'unlock') {
+          deployPlant(a.pid);                      // 选到就自动种进土坑
+        } else if (a.type === 'boost') {
+          world.applyBoostToPlanted(a.pid);        // 场上的同类植物立刻变强
+        }
+        buildDock(); refreshBattleHUD();
+        toast(a.type === 'unlock' ? ('解锁 ' + a.name + '：点土坑种下') : ('强化 ' + a.title + ' ' + a.name));
       }
       closeMask();
     };
@@ -695,9 +731,24 @@ function onCanvasTap(e) {
   if (paused) return;
   const pt = canvasPoint(e);
   world.G.hoverX = pt.x; world.G.hoverY = pt.y;
-  if (!world.G.selected) return toast('先点下方卡片选植物');
-  world.plantAtPoint(pt.x, pt.y);
-  buildDock();
+  if (world.G.pendingPlant) {
+    world.plantAtPoint(pt.x, pt.y);   // 只认土坑，免费种下
+    buildDock();
+    if (!world.G.pendingPlant) refreshBattleHUD();
+    return;
+  }
+  // 点坑位：看看这里种了什么
+  let hit = null, bd = 46;
+  world.G.slots.forEach(s => {
+    const d = Math.hypot(pt.x - s.x, pt.y - s.dy);
+    if (d < bd) { bd = d; hit = s; }
+  });
+  if (hit && hit.plant) {
+    const p = hit.plant;
+    toast(p.def.emoji + ' ' + p.def.name + ' · 伤害×' + p.dmgMul.toFixed(2) + ' · 射程×' + p.rangeMul.toFixed(2));
+  } else if (hit) {
+    toast('空土坑：升级三选一选到植物会自动种进来');
+  }
 }
 canvas.addEventListener('mousedown', onCanvasTap);
 canvas.addEventListener('touchstart', e => { e.preventDefault(); onCanvasTap(e); }, { passive: false });
@@ -718,6 +769,9 @@ window.closeMask = closeMask;
 window.addEventListener('resize', () => {
   if ($('battle').classList.contains('on')) fitCanvas();
 });
+
+/* 把世界里的提示接到页面 toast 上（"只能种在土坑里" 之类才看得见） */
+world.G.onToast = toast;
 
 syncWorldSave();
 refreshAll();
