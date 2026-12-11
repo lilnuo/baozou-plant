@@ -151,6 +151,11 @@
     UI.mode('coop', true);
   };
 
+  Coop.sendTalent = function (choices) {
+    if (Coop.role !== 'host') return;
+    Coop.sendRaw({ type: 'talent', choices: choices || [] });
+  };
+
   Coop.onHostData = function (d) {
     if (!d) return;
     if (d.type === 'shot') {
@@ -164,14 +169,33 @@
         dmg: dmg, kind: 'hero', color: '#8fd6ff', mate: true,
         alive: true, life: 1.3, r: 7, ang: ang,
       });
+    } else if (d.type === 'move') {
+      const G2 = world.G;
+      if (G2.heroes && G2.heroes[1]) {
+        G2.heroes[1].x = Math.max(40, Math.min(500, d.x));
+        G2.heroes[1].y = Math.max(200, Math.min(G2.VH - 150, d.y));
+      }
+    } else if (d.type === 'talentPick') {
+      const G2 = world.G;
+      const a = (G2.choices2 || [])[d.idx];
+      if (a && G2.talent && G2.talent[1]) {
+        window.MOD.rogue.applyChoice(G2.talent[1], a);
+        if (a.type === 'unlock') {
+          G2.pending2 = a.pid;
+          toast('队友解锁 ' + a.name + '（等队友放）');
+        } else {
+          world.applyBoostToPlanted(a.pid, 1);
+          toast('队友强化 ' + (a.title || '') + ' ' + a.name);
+        }
+      }
     } else if (d.type === 'plant') {
       const G2 = world.G;
       const slot = G2.slots[d.idx];
       if (!slot || slot.plant) { Coop.sendRaw({ type: 'plantAck', ok: false, reason: '坑位已被占' }); return; }
       if ((slot.owner === 1 ? 1 : 0) !== 1) { Coop.sendRaw({ type: 'plantAck', ok: false, reason: '这不是你的坑位' }); return; }
-      if (!G2.pendingPlant) { Coop.sendRaw({ type: 'plantAck', ok: false, reason: '暂时没有待放置的植物' }); return; }
-      const pid = G2.pendingPlant;
-      const ok = world.plantInSlot(d.idx, pid, true);
+      if (!G2.pending2) { Coop.sendRaw({ type: 'plantAck', ok: false, reason: '你还没有待放置的植物' }); return; }
+      const pid = G2.pending2;
+      const ok = world.plantInSlot(d.idx, pid, true, 1);
       Coop.sendRaw({ type: 'plantAck', ok: ok, idx: d.idx, pid: pid });
       if (ok) toast('队友种下了 ' + (window.MOD.world.PMAP[pid] ? window.MOD.world.PMAP[pid].name : pid));
     } else if (d.type === 'hello') {
@@ -206,7 +230,10 @@
       gold: Math.round(G.gold), sun: Math.round(G.sun),
       wave: G.waveIdx, waveCount: G.waveCount || 1,
       plants: plants, zs: zs,
-      pending: G.pendingPlant || null, duo: true,
+      pending: G.pendingPlant || null,
+      pending2: G.pending2 || null,
+      heroes: (G.heroes || []).map(function (h) { return [Math.round(h.x), Math.round(h.y)]; }),
+      duo: true,
       paused: !!G.choosing, over: !!G.over,
     };
     Coop.sendRaw(payload);
@@ -251,6 +278,7 @@
         Coop.lastRecv = Date.now();
         if (!d) return;
         if (d.type === 'snap') Coop.applySnapshot(d);
+        else if (d.type === 'talent') { if (window.__guestTalent) window.__guestTalent(d.choices); }
         else if (d.type === 'hb') { try { c.send({ type: 'beat', t: d.t }); } catch (e) {} }
       });
       c.on('close', () => { Coop.ok = false; setStatus('lost'); scheduleRetry(); });
@@ -337,10 +365,30 @@
       };
     });
     G.pendingPlant = d.pending || null;
+    G.pending2 = d.pending2 || null;
+    if (d.heroes && d.heroes.length) {
+      if (!G.heroes || !G.heroes.length) {
+        G.heroes = [
+          { id: 0, x: G.home.x - 34, y: G.home.y - 10, aim: -0.8, fireT: 0 },
+          { id: 1, x: G.home.x + 34, y: G.home.y - 10, aim: -0.8, fireT: 0 },
+        ];
+      }
+      d.heroes.forEach((hp, i) => {
+        if (!G.heroes[i]) G.heroes[i] = { id: i, x: hp[0], y: hp[1], aim: -0.8, fireT: 0 };
+        G.heroes[i].x = hp[0]; G.heroes[i].y = hp[1];
+      });
+    }
     G.duo = !!d.duo;
     Coop.paused = !!d.paused;
     // 状态徽标跟着快照走（不依赖渲染循环，切后台也能更新）
-    if (window.CoopUI) CoopUI.status(Coop.paused ? 'paused' : (G.pendingPlant ? 'plantable' : 'online'));
+    if (window.CoopUI) CoopUI.status(Coop.paused ? 'paused' : ((G.pending2 || G.pendingPlant) ? 'plantable' : 'online'));
+  };
+
+  Coop.moveHero = function (x, y) {
+    if (Coop.role !== 'guest' || !Coop.ok) return;
+    Coop.sendRaw({ type: 'move', x: Math.round(x), y: Math.round(y) });
+    const G = world.G;
+    if (G.heroes && G.heroes[1]) { G.heroes[1].x = x; G.heroes[1].y = y; }
   };
 
   Coop.tryPlant = function (idx) {
@@ -406,6 +454,7 @@
       try { d = JSON.parse(e.data); } catch (x) { return; }
       if (d.type === 'snap') Coop.applySnapshot(d);
       else if (d.type === 'hb') Coop.lastRecv = Date.now();
+      else if (d.type === 'talent') { if (window.__guestTalent) window.__guestTalent(d.choices); }
       else Coop.onHostData(d);
     };
     dc.onclose = () => { Coop.ok = false; setStatus('lost', '手动通道断开'); };

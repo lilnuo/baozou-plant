@@ -525,7 +525,7 @@ function deployPlant(pid) {
     // 坑全满了：这份奖励自动转成该植物的伤害强化
     window.MOD.rogue.applyChoice(S, { type: 'boost', pid: pid, stat: 'dmg' });
     save(); syncWorldSave();
-    world.applyBoostToPlanted(pid);
+    world.applyBoostToPlanted(pid, 0);
     toast('土坑已满：' + nm + ' 转为伤害强化');
     return;
   }
@@ -555,6 +555,30 @@ function refreshBattleHUD() {
 }
 
 /* ============ 双人状态提示 ============ */
+window.__guestTalent = function (choices) {
+  if (!choices || !choices.length) return;
+  const html = choices.map((a, i) =>
+    '<div class="rItem" data-ga="' + i + '" style="cursor:pointer;border-color:' + (a.rarityColor || '#a6e83f') + '">' +
+      (a.tag ? '<div class="tag">' + a.tag + '</div>' : '') +
+      '<div class="ei">' + (a.icon || a.art || '🌱') + '</div>' +
+      '<div class="nm">' + (a.title || a.name) + '</div>' +
+      '<div class="am">' + a.desc + '</div>' +
+      '<div class="star">' + (a.type === 'unlock' ? '解锁新植物' : (a.name || '强化') + (a.level || 1) + '级') + '</div>' +
+    '</div>').join('');
+  showMask('<div class="st">你的天赋（Lv' + world.G.level + '）</div>' +
+    '<div style="text-align:center;color:#c9b48e;font-size:12px;margin:8px 0">队友的天赋是独立的，选你自己的</div>' +
+    '<div class="resultGrid">' + html + '</div>' +
+    '<div style="text-align:center;font-size:11px;color:#8fd6ff;margin-top:8px">红坑归你，蓝坑归房主</div>');
+  document.querySelectorAll('#sheet [data-ga]').forEach(c => {
+    c.onclick = () => {
+      const i = +c.dataset.ga;
+      if (window.Coop) Coop.sendRaw({ type: 'talentPick', idx: i });
+      closeMask();
+      toast('已选择：' + (choices[i].title || choices[i].name));
+    };
+  });
+};
+
 window.CoopUI = {
   status(st) {
     const el = $('coopBadge');
@@ -588,6 +612,11 @@ function loop(ts) {
     if (world.G.choosing && !initialChoosing && !choiceOpen) {
       choiceOpen = true;
       showChoose(false);
+      // 队友那套天赋独立发放
+      if (world.G.duo && window.Coop) {
+        world.G.choices2 = world.rollForPlayer2();
+        Coop.sendTalent(world.G.choices2);
+      }
     }
     if (world.G.over) {
       world.G.over = false;
@@ -900,7 +929,7 @@ function showChoose(initial) {
         if (a.type === 'unlock') {
           deployPlant(a.pid);                      // 选到就自动种进土坑
         } else if (a.type === 'boost') {
-          world.applyBoostToPlanted(a.pid);        // 场上的同类植物立刻变强
+          world.applyBoostToPlanted(a.pid, 0);       // 场上的同类植物立刻变强
         }
         buildDock(); refreshBattleHUD();
         toast(a.type === 'unlock' ? ('解锁 ' + a.name + '：点土坑种下') : ('强化 ' + a.title + ' ' + a.name));
@@ -976,12 +1005,17 @@ function onCanvasTap(e) {
     if (idx >= 0) {
       const s = G.slots[idx];
       if (s.plant) return toast('这里已经有植物了');
-      if ((s.owner || 0) !== 1) return toast('这是房主的蓝坑');
-      if (!G.pendingPlant) return toast('等升级选到植物才能种');
-      if (window.Coop) Coop.tryPlant(idx);
+      if ((s.owner || 0) !== 1) {
+        if (window.Coop) Coop.moveHero(s.x - 40, s.dy);
+        return toast('蓝坑是房主的，已把你的小人叫过去');
+      }
+      if (G.pending2) { if (window.Coop) Coop.tryPlant(idx); return; }
+      // 没有待放置：把小人叫到这个坑旁边
+      if (window.Coop) Coop.moveHero(s.x, s.dy - 6);
       return;
     }
-    if (window.Coop) Coop.fire(pt.x, pt.y);
+    // 空地：把自己的小人挪过去（小人会自己开火）
+    if (window.Coop) Coop.moveHero(pt.x, pt.y);
     return;
   }
   if (world.G.pendingPlant) {

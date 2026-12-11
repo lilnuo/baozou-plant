@@ -2752,6 +2752,9 @@ function createWorld(opts) {
     showMonster: false,
     showDamage: false,
     heroFireT: 0,
+    heroes: [],
+    talent: [ { ownedPlants: {}, plantBoosts: {} }, { ownedPlants: {}, plantBoosts: {} } ],
+    pending2: null,
     stars: stars,
     heroLevel: (opts && opts.heroLevel) || 1,
     equips: (opts && opts.equips) || {},
@@ -2954,6 +2957,12 @@ function createWorld(opts) {
     G.refreshLeft = 1;
     G.heroFireT = 0;
     initSlots();
+    G.heroes = [
+      { id: 0, x: G.home.x - 34, y: G.home.y - 10, aim: -0.8, fireT: 0 },
+      { id: 1, x: G.home.x + 34, y: G.home.y - 10, aim: -0.8, fireT: 0 },
+    ];
+    G.talent = [ { ownedPlants: {}, plantBoosts: {} }, { ownedPlants: {}, plantBoosts: {} } ];
+    G.pending2 = null;
     const cfg = stageConfig(G.stage);
     G.spawned = 0;
     G.toSpawn = cfg.total;
@@ -3072,7 +3081,7 @@ function createWorld(opts) {
     return true;
   }
 
-  function doPlant(slot, id, free) {
+  function doPlant(slot, id, free, player) {
     if (!slot) return false;
     if (slot.plant) return false;
     const def = PMAP[id];
@@ -3091,7 +3100,8 @@ function createWorld(opts) {
     const baseHp = def.kind === 'wall' ? 420 : 150;
     // 宝石对植物的加成词缀
     const gp = (heroBonus().gemPlants || {})[id] || {};
-    const bm = ROGUE.boostMul(G, id);
+    const pl = player === 1 ? 1 : 0;
+    const bm = ROGUE.boostMul({ plantBoosts: (G.talent && G.talent[pl] && G.talent[pl].plantBoosts) || {} }, id);
     slot.plant = {
       id: id,
       def: def,
@@ -3115,6 +3125,7 @@ function createWorld(opts) {
       bob: rnd(0, 6.28),
       fire: 0,
       kick: 0,
+      player: (player === 1 ? 1 : 0),
       lv: 1,
       invested: free ? 0 : def.cost,
       dmgMul: (1 + st * 0.4) * bm.dmg,
@@ -3183,27 +3194,30 @@ function createWorld(opts) {
   }
 
   /** 升级三选一：把植物直接种进指定土坑（free=true 不消耗阳光） */
-  function plantInSlot(index, id, free) {
+  function plantInSlot(index, id, free, player) {
     const slot = G.slots[index];
     if (!slot) return false;
     if (slot.plant) return false;
     if (!PMAP[id]) return false;
     (G.ownedPlants || (G.ownedPlants = {}))[id] = true;
-    const ok = doPlant(slot, id, free !== false);
+    const ok = doPlant(slot, id, free !== false, player);
     if (ok) {
       G.selected = null;
+      if (player === 1) G.pending2 = null; else G.pendingPlant = null;
       if (G.onToast) G.onToast(PMAP[id].name + ' 已种下');
     }
     return ok;
   }
 
   /** 选中「植物加成」后，让场上已种下的同类植物立刻吃到强化 */
-  function applyBoostToPlanted(pid) {
-    const bm = ROGUE.boostMul(G, pid);
+  function applyBoostToPlanted(pid, player) {
+    const pl = player === 1 ? 1 : 0;
+    const bm = ROGUE.boostMul({ plantBoosts: (G.talent && G.talent[pl] && G.talent[pl].plantBoosts) || {} }, pid);
     const st = (G.stars && G.stars[pid]) || 0;
     for (let i = 0; i < G.slots.length; i++) {
       const p = G.slots[i].plant;
       if (!p || p.id !== pid) continue;
+      if ((p.player || 0) !== pl) continue;
       const baseHp = p.def.kind === 'wall' ? 420 : 150;
       p.dmgMul = (1 + st * 0.4) * bm.dmg;
       p.rangeMul = bm.range;
@@ -3427,7 +3441,15 @@ function createWorld(opts) {
     G.choosing = true;
     G.refreshLeft = 1;          // 每次升级有一次刷新机会
     G.choices = rollAbilities(3);
+    G.choices2 = null;
     if (G.onLevelUp) G.onLevelUp(G.choices, G.refreshLeft);
+  }
+
+  /** 队友那一套天赋选项（各自独立） */
+  function rollForPlayer2() {
+    if (!G.talent) G.talent = [{ owned: {}, boosts: {} }, { owned: {}, boosts: {} }];
+    const t2 = G.talent[1];
+    return ROGUE.rollChoices(t2.ownedPlants || {}, t2.plantBoosts || {}, Math.random);
   }
 
   function refreshChoices() {
@@ -3496,47 +3518,41 @@ function createWorld(opts) {
     /* 连杀计时 */
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
 
-    /* 英雄自动开火 */
-    G.heroFireT -= dt;
-    if (G.heroFireT <= 0) {
-      let tz = null;
-      let bd = 1e9;
-      let tp = null;
+    /* 两个小人各自自动开火（房主 + 队友） */
+    if (!G.heroes || !G.heroes.length) {
+      G.heroes = [{ id: 0, x: G.home.x - 34, y: G.home.y - 10, aim: -0.8, fireT: 0 }];
+    }
+    const heroCount = G.duo ? G.heroes.length : 1;
+    for (let hi = 0; hi < heroCount; hi++) {
+      const hero = G.heroes[hi];
+      if (!hero) continue;
+      hero.fireT = (hero.fireT || 0) - dt;
+      if (hero.fireT > 0) continue;
+      let tz = null, bd = 1e9, tp = null;
       for (let i = 0; i < G.zombies.length; i++) {
         const z0 = G.zombies[i];
         if (!z0.alive) continue;
         const p0 = zpt(z0);
-        const d0 = dist(p0.x, p0.y, G.home.x, G.home.y - 34);
-        if (d0 < bd) {
-          bd = d0;
-          tz = z0;
-          tp = p0;
-        }
+        const d0 = dist(p0.x, p0.y, hero.x, hero.y);
+        if (d0 < bd) { bd = d0; tz = z0; tp = p0; }
       }
-      if (tz && bd < 440) {
-        G.heroFireT = 0.34 / Math.max(0.5, heroBonus().fireRate);
-        G.heroFaceAng = Math.atan2(tp.y - (G.home.y - 26), tp.x - G.home.x);
-        const ang0 = Math.atan2(tp.y - (G.home.y - 44), tp.x - G.home.x);
-        const hb = heroBonus();
-        const isCrit = Math.random() < hb.critRate;
-        // 角色是主力：伤害随「天赋等级」成长，保证前期也能滚起来
-        const heroDmg = hb.atk * 1.2 * (1.3 + G.level * 0.12) * (isCrit ? 1 + hb.critDmg : 1);
-        G.bullets.push({
-          x: G.home.x,
-          y: G.home.y - 44,
-          vx: Math.cos(ang0) * 620,
-          vy: Math.sin(ang0) * 620,
-          dmg: heroDmg,
-          crit: isCrit,
-          kind: 'hero',
-          color: '#ffd24d',
-          alive: true,
-          life: 1.1,
-          r: 6,
-          ang: ang0,
-        });
-      }
+      if (!tz || bd > 460) continue;
+      const hb = heroBonus();
+      hero.fireT = 0.34 / Math.max(0.5, hb.fireRate);
+      hero.aim = Math.atan2(tp.y - hero.y, tp.x - hero.x);
+      const ang0 = hero.aim;
+      const isCrit = Math.random() < hb.critRate;
+      const heroDmg = hb.atk * 1.2 * (1.3 + G.level * 0.12) * (isCrit ? 1 + hb.critDmg : 1);
+      G.bullets.push({
+        x: hero.x, y: hero.y - 22,
+        vx: Math.cos(ang0) * 620, vy: Math.sin(ang0) * 620,
+        dmg: heroDmg, crit: isCrit, kind: 'hero',
+        color: hi === 1 ? '#8fd6ff' : '#ffd24d',
+        alive: true, life: 1.1, r: 6, ang: ang0,
+      });
     }
+    G.heroFireT = (G.heroes[0] && G.heroes[0].fireT) || 0;
+    G.heroFaceAng = (G.heroes[0] && G.heroes[0].aim) || -0.8;
 
     /* 塔攻击 */
     for (let si = 0; si < G.slots.length; si++) {
@@ -4123,6 +4139,7 @@ function createWorld(opts) {
     doPlant: doPlant,
     applyAbility: applyAbility,
     plantInSlot: plantInSlot,
+    rollForPlayer2: rollForPlayer2,
     callNextWave: callNextWave,
     upgradePlant: upgradePlant,
     sellPlant: sellPlant,
@@ -4523,7 +4540,12 @@ function draw(ctx, world) {
   for (i = 0; i < zs.length; i++) {
     if (world.zpt(zs[i]).y < G.home.y - 10) drawZombie(ctx, world, zs[i]);
   }
-  drawHero(ctx, G);
+  if (G.duo && G.heroes && G.heroes.length > 1) {
+    drawHero(ctx, G, G.heroes[0], 0);
+    drawHero(ctx, G, G.heroes[1], 1);
+  } else {
+    drawHero(ctx, G);
+  }
   for (i = 0; i < zs.length; i++) {
     if (world.zpt(zs[i]).y >= G.home.y - 10) drawZombie(ctx, world, zs[i]);
   }
@@ -4987,16 +5009,25 @@ function drawTower(ctx, G, s) {
   }
 }
 
-function drawHero(ctx, G) {
-  const x = G.home.x, y = G.home.y - 10;
+function drawHero(ctx, G, hero, idx) {
+  const hx = hero && hero.x != null ? hero.x : (G.home.x + (idx === 1 ? 34 : (idx === 0 ? -34 : 0)));
+  const hy = hero && hero.y != null ? hero.y : (G.home.y - 10);
+  const x = hx, y = hy;
   const t = G.time;
   const bob = Math.sin(t * 3) * 1.6;
-  const aim = G.heroFaceAng || -0.8;
-  const firing = G.heroFireT > 0.18;
+  const aim = (hero && hero.aim) || G.heroFaceAng || -0.8;
+  const firing = (hero ? hero.fireT : G.heroFireT) > 0.18;
+  const MATE = idx === 1;
   const OL = '#2b1a10';
 
   ctx.save();
   ctx.translate(x, y + bob);
+
+  /* 队友（P2）：蓝色光环 + 头顶标签 */
+  if (MATE) {
+    ctx.beginPath(); ctx.ellipse(0, 24, 25, 9, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(90,180,255,.35)'; ctx.fill();
+  }
 
   /* 影子 */
   ctx.beginPath(); ctx.ellipse(0, 24, 22, 8, 0, 0, Math.PI * 2);
