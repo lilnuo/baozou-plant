@@ -60,6 +60,7 @@ let paused = false;
 let lastTs = 0;
 let rafId = null;
 let initialChoosing = false;   // 开局三选一进行中（避免被主循环当成升级弹窗）
+let coopGuest = false;         // 双人模式队友端：只渲染房主快照，不跑本地模拟
 let canvas = $('gameCv');
 let ctx = canvas.getContext('2d');
 let scale = 1;
@@ -90,7 +91,11 @@ function go(page) {
   if (page === 'role') refreshRole();
   if (page === 'base') refreshBase();
   if (page === 'stage') refreshStage();
-  if (page !== 'battle') stopLoop();
+  if (page !== 'battle') {
+    stopLoop();
+    coopGuest = false;
+    if (window.Coop && page === 'lobby') Coop.close();
+  }
 }
 /* 底部导航：统一绑定（之前漏绑，点到没反应） */
 function bindNav() {
@@ -103,11 +108,23 @@ function bindNav() {
 bindNav();
 window.UI = {
   go,
-  mode(m) {
+  mode(m, coopOn, asGuest) {
     mode = m;
     if (m === 'campaign') go('stage');
     else if (m === 'endless') { toast('无尽模式：开始后无限波次'); startBattle(1, true); }
-    else if (m === 'coop') { toast('双人合作：同一 WiFi 两台设备打开本页'); startBattle(1, false); }
+    else if (m === 'coop') {
+      if (asGuest) {
+        // 队友：进入战斗页但本地不跑模拟，只画房主发来的快照
+        coopGuest = true;
+        go('battle');
+        lastTs = 0; stopLoop(); rafId = requestAnimationFrame(loop);
+        setTimeout(() => { fitCanvas(); refreshBattleHUD(); buildDock(); }, 60);
+        return;
+      }
+      if (!coopOn) { window.Coop.openPanel(); return; }   // 点「双人」先开房间面板
+      toast('双人合作：等队友进房间，你先打');
+      startBattle(1, false);
+    }
   },
   start() { go('stage'); },
   startStage() { startBattle(selectedStage, false); },
@@ -131,6 +148,11 @@ window.UI = {
     S.diamonds -= cost; S.keys += n; save(); toast('获得 🔑' + n); refreshGacha(); refreshRes();
   },
   draw(mode_, kind) { doDraw(mode_, kind); },
+  reroll() {
+    if (!world.refreshChoices()) return toast('本关刷新次数已用完');
+    showChoose(false);
+    toast('天赋已刷新');
+  },
   rollEquip() {
     if (S.keys < 3) return toast('钥匙不足');
     S.keys -= 3;
@@ -253,10 +275,18 @@ function startBattle(stage, endless) {
   paused = false;
   // 开局给足阳光，但植物靠三选一获得
   world.G.sun = Math.max(world.G.sun, 200);
-  world.G.hp = Math.max(world.G.hp, 5200);
+  world.G.hp = Math.max(world.G.hp, 2600);
   // 同步已解锁植物到 world
   world.G.ownedPlants = S.ownedPlants || { sun: true, pea: true };
   world.G.plantBoosts = S.plantBoosts || {};
+  // 关卡越高，开局送的先手植物越多（关卡是从头开始，靠这个抹平进度差）
+  const starters = Math.min(4, 1 + Math.floor(stage / 2));
+  const pool = ['pea', 'sun', 'cactus', 'pome', 'eggplant', 'ice', 'lemon', 'torch', 'dragon', 'mouth', 'chili'];
+  for (let k = 0; k < starters; k++) {
+    const idx = pickHole();
+    if (idx < 0) break;
+    world.plantInSlot(idx, pool[(stage * 3 + k) % pool.length], true);
+  }
   initialChoosing = true;
   go('battle');
   // 启动主循环（此前从未启动，导致战斗完全没反应）
@@ -348,12 +378,7 @@ function deployPlant(pid) {
     toast('土坑已满：' + nm + ' 转为伤害强化');
     return;
   }
-  // 上一次选到却没放下的植物，先自动落到最近的空坑，别浪费
-  if (G.pendingPlant && G.pendingPlant !== pid) {
-    const prevIdx = pickHole();
-    if (prevIdx >= 0) world.plantInSlot(prevIdx, G.pendingPlant, true);
-  }
-  // 交给玩家选坑：进入待放置状态，点任意空土坑种下
+  // 交给玩家自己选坑：进入待放置状态，点任意空土坑种下（不自动落地）
   G.pendingPlant = pid;
   toast('点击一个空土坑，种下「' + nm + '」');
 }
@@ -380,7 +405,7 @@ function loop(ts) {
   rafId = requestAnimationFrame(loop);
   const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
   lastTs = ts;
-  if (!paused) {
+  if (!paused && !coopGuest) {
     world.update(dt);
     if (world.G.choosing && !initialChoosing) { showChoose(false); world.G.choosing = false; }
     if (world.G.over) {
@@ -390,6 +415,7 @@ function loop(ts) {
       showOver();
     }
   }
+  if (window.Coop) Coop.onFrame();          // 房主：10Hz 广播战场快照
   try { render.draw(ctx, world); } catch (e) { console.error(e); }
   refreshBattleHUD();
   buildDock();
@@ -653,10 +679,12 @@ function showChoose(initial) {
       '<div class="am">' + a.desc + '</div>' +
       '<div class="star">' + (a.type === 'unlock' ? '解锁新植物' : (a.name || '强化') + (a.level || 1) + '级') + '</div>' +
     '</div>').join('');
-  showMask('<div class="st">' + (initial ? '选择初始植物' : '积分够了！三选一') + '</div>' +
+  const canRR = !initial && (world.G.refreshLeft || 0) > 0;
+  showMask('<div class="st">' + (initial ? '选择初始植物' : ('升级 Lv' + world.G.level + '！三选一')) + '</div>' +
     '<div style="text-align:center;color:#c9b48e;font-size:12px;margin:8px 0">' +
     (initial ? '选一株植物开始战斗' : '选一个新植物或强化已有植物') + '</div>' +
-    '<div class="resultGrid">' + html + '</div>');
+    '<div class="resultGrid">' + html + '</div>' +
+    (canRR ? '<div class="btn wood" style="margin-top:6px" onclick="UI.reroll()">🔄 刷新天赋（本关剩 ' + world.G.refreshLeft + ' 次）</div>' : ''));
   document.querySelectorAll('#sheet [data-idx]').forEach(c => {
     c.onclick = () => {
       initialChoosing = false;
@@ -731,6 +759,7 @@ function onCanvasTap(e) {
   if (paused) return;
   const pt = canvasPoint(e);
   world.G.hoverX = pt.x; world.G.hoverY = pt.y;
+  if (coopGuest) { if (window.Coop) Coop.fire(pt.x, pt.y); return; }
   if (world.G.pendingPlant) {
     world.plantAtPoint(pt.x, pt.y);   // 只认土坑，免费种下
     buildDock();

@@ -2530,12 +2530,12 @@ const PMAP = {};
 PLANTS.forEach(p => (PMAP[p.id] = p));
 
 const ZS = [
-  { id: 'n', name: '小僵尸', hp: 32, spd: 20, dmg: 40, color: '#8fae7a', scale: 1, gold: 4 },
-  { id: 'c', name: '路障僵尸', hp: 80, spd: 18, dmg: 55, color: '#c9a24a', scale: 1, gold: 7 },
-  { id: 'b', name: '铁桶僵尸', hp: 220, spd: 15, dmg: 80, color: '#9aa7b5', scale: 1.05, gold: 14 },
-  { id: 's', name: '暴走僵尸', hp: 120, spd: 34, dmg: 60, color: '#ff6b4a', scale: 0.98, gold: 12 },
-  { id: 'k', name: '小丑僵尸', hp: 160, spd: 24, dmg: 100, color: '#ff5bd1', scale: 1, gold: 18 },
-  { id: 'g', name: '巨人僵尸', hp: 1800, spd: 11, dmg: 260, color: '#6f7d8c', scale: 1.7, gold: 120, boss: 1 },
+  { id: 'n', name: '小僵尸', hp: 32, spd: 26, dmg: 60, color: '#8fae7a', scale: 1, gold: 4 },
+  { id: 'c', name: '路障僵尸', hp: 80, spd: 23, dmg: 80, color: '#c9a24a', scale: 1, gold: 7 },
+  { id: 'b', name: '铁桶僵尸', hp: 220, spd: 19, dmg: 120, color: '#9aa7b5', scale: 1.05, gold: 14 },
+  { id: 's', name: '暴走僵尸', hp: 120, spd: 40, dmg: 90, color: '#ff6b4a', scale: 0.98, gold: 12 },
+  { id: 'k', name: '小丑僵尸', hp: 160, spd: 30, dmg: 150, color: '#ff5bd1', scale: 1, gold: 18 },
+  { id: 'g', name: '巨人僵尸', hp: 1800, spd: 14, dmg: 400, color: '#6f7d8c', scale: 1.7, gold: 120, boss: 1 },
 ];
 
 const ABILITIES = [
@@ -2566,12 +2566,19 @@ const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 
 function stageConfig(stage) {
   return {
-    total: 12 + stage * 3,
-    hpMul: 1 + (stage - 1) * 0.42,
-    spdMul: 1 + (stage - 1) * 0.03,
-    wave: Math.min(12, 3 + Math.floor(stage / 2)),
-    interval: Math.max(0.42, 1.15 - stage * 0.05),
+    // 一关的怪量：足够把玩家推到 15 级以上（每次升级三选一）
+    total: 32 + stage * 3,
+    hpMul: 1.2 + (stage - 1) * 0.08,
+    spdMul: 1.10 + (stage - 1) * 0.05,
+    wave: Math.min(16, 4 + Math.floor(stage / 2)),
+    interval: Math.max(0.18, 0.55 - stage * 0.03),
   };
+}
+
+/** 升到下一级需要的积分（刻意为「一关 15+ 次天赋」设计） */
+function expNeed(level) {
+  // 一关 39~90 只怪 → 至少 15 次天赋（约每 2 只怪升一级）
+  return 8 + Math.floor(level / 3);
 }
 
 /** 游戏世界：纯逻辑，update(dt) 推进一帧 */
@@ -2600,8 +2607,8 @@ function createWorld(opts) {
     sun: 80,
     gold: 0,
     keys: 0,
-    hp: 5200,
-    hpMax: 5200,
+    hp: 2600,
+    hpMax: 2600,
     level: 1,
     exp: 0,
     expNext: 20,
@@ -2776,11 +2783,11 @@ function createWorld(opts) {
     G.dmgTexts = [];
     G.sun = 80;
     G.gold = 0;
-    G.hp = 5200;
-    G.hpMax = 5200;
+    G.hp = 2600;
+    G.hpMax = 2600;
     G.level = 1;
     G.exp = 0;
-    G.expNext = 24;
+    G.expNext = expNeed(1);
     G.kills = 0;
     G.time = 0;
     G.dmgTotal = 0;
@@ -3046,6 +3053,11 @@ function createWorld(opts) {
   /** 刷怪：创建 + 应用本关难度（属性强化/被动/精英） */
   function spawnZombie(tid, d) {
     const z = spawnZombieRaw(tid, d);
+    // 同关内随时间变硬：最后刷的怪约 3 倍血
+    const cfg = stageConfig(G.stage);
+    const ratio = clamp(G.spawned / Math.max(1, cfg.total), 0, 1);
+    const ramp = 1 + 5 * Math.pow(ratio, 1.6);
+    z.hp *= ramp; z.hpMax *= ramp;
     G.spawned++;
     DIFFMOD.applyDifficulty(z, DIFFMOD.diffFor(G.stage), G.stage);
     return z;
@@ -3129,7 +3141,7 @@ function createWorld(opts) {
     }
     G.gold += Math.round(z.def.gold * (1 + heroBonus().gold));
     G.sun += z.def.boss ? 60 : 5;
-    G.exp += z.def.boss ? 14 : (z.def.hp >= 150 ? 6 : 4);
+    G.exp += z.def.boss ? 18 : (z.def.hp >= 150 ? 8 : 5);
     burstAtZ(z, z.def.boss ? 40 : 12);
     if (G.exp >= G.expNext) levelUp();
   }
@@ -3174,14 +3186,21 @@ function createWorld(opts) {
   }
 
   function levelUp() {
+    G.exp -= G.expNext;
     G.level++;
-    G.exp = 0;
-    G.expNext = Math.round(G.expNext * 1.35 + 4);
+    G.expNext = expNeed(G.level);
+    // 溢出的积分继续算级（一次清怪可能连升两级）
+    while (G.exp >= G.expNext) {
+      G.exp -= G.expNext;
+      G.level++;
+      G.expNext = expNeed(G.level);
+    }
     openChoose();
   }
 
   function openChoose() {
     G.choosing = true;
+    G.refreshLeft = 1;          // 每次升级有一次刷新机会
     G.choices = rollAbilities(3);
     if (G.onLevelUp) G.onLevelUp(G.choices, G.refreshLeft);
   }
@@ -3218,7 +3237,11 @@ function createWorld(opts) {
       if (G.spawnT <= 0) {
         spawnZombie(pickZombieType());
         G.toSpawn--;
-        G.spawnT = stageConfig(G.stage).interval * rnd(0.7, 1.3);
+        // 刷卡节奏：开局慢（给玩家发育时间），后段越来越密
+        const cfgS = stageConfig(G.stage);
+        const rs = clamp(G.spawned / Math.max(1, cfgS.total), 0, 1);
+        const pace = 2.0 - 1.65 * rs;     // 前段 2.0×间隔，末段 0.35×间隔
+        G.spawnT = Math.max(0.12, cfgS.interval * pace * rnd(0.85, 1.15));
       }
     }
 
@@ -3245,7 +3268,8 @@ function createWorld(opts) {
         const ang0 = Math.atan2(tp.y - (G.home.y - 44), tp.x - G.home.x);
         const hb = heroBonus();
         const isCrit = Math.random() < hb.critRate;
-        const heroDmg = hb.atk * 1.2 * (isCrit ? 1 + hb.critDmg : 1);
+        // 角色是主力：伤害随「天赋等级」成长，保证前期也能滚起来
+        const heroDmg = hb.atk * 1.2 * (2.6 + G.level * 0.35) * (isCrit ? 1 + hb.critDmg : 1);
         G.bullets.push({
           x: G.home.x,
           y: G.home.y - 44,
