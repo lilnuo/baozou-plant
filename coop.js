@@ -164,6 +164,16 @@
         dmg: dmg, kind: 'hero', color: '#8fd6ff', mate: true,
         alive: true, life: 1.3, r: 7, ang: ang,
       });
+    } else if (d.type === 'plant') {
+      const G2 = world.G;
+      const slot = G2.slots[d.idx];
+      if (!slot || slot.plant) { Coop.sendRaw({ type: 'plantAck', ok: false, reason: '坑位已被占' }); return; }
+      if ((slot.owner === 1 ? 1 : 0) !== 1) { Coop.sendRaw({ type: 'plantAck', ok: false, reason: '这不是你的坑位' }); return; }
+      if (!G2.pendingPlant) { Coop.sendRaw({ type: 'plantAck', ok: false, reason: '暂时没有待放置的植物' }); return; }
+      const pid = G2.pendingPlant;
+      const ok = world.plantInSlot(d.idx, pid, true);
+      Coop.sendRaw({ type: 'plantAck', ok: ok, idx: d.idx, pid: pid });
+      if (ok) toast('队友种下了 ' + (window.MOD.world.PMAP[pid] ? window.MOD.world.PMAP[pid].name : pid));
     } else if (d.type === 'hello') {
       toast('队友已进入战场');
     }
@@ -196,6 +206,7 @@
       gold: Math.round(G.gold), sun: Math.round(G.sun),
       wave: G.waveIdx, waveCount: G.waveCount || 1,
       plants: plants, zs: zs,
+      pending: G.pendingPlant || null, duo: true,
       paused: !!G.choosing, over: !!G.over,
     };
     Coop.sendRaw(payload);
@@ -325,9 +336,17 @@
         gemHp: 0, gemPierce: 0, gemSlow: 0, gemChain: 0, gemAoe: 0, gemReflect: 0, reflectDmg: 0,
       };
     });
+    G.pendingPlant = d.pending || null;
+    G.duo = !!d.duo;
     Coop.paused = !!d.paused;
     // 状态徽标跟着快照走（不依赖渲染循环，切后台也能更新）
-    if (window.CoopUI) CoopUI.status(Coop.paused ? 'paused' : 'online');
+    if (window.CoopUI) CoopUI.status(Coop.paused ? 'paused' : (G.pendingPlant ? 'plantable' : 'online'));
+  };
+
+  Coop.tryPlant = function (idx) {
+    if (Coop.role !== 'guest' || !Coop.ok) return false;
+    Coop.sendRaw({ type: 'plant', idx: idx });
+    return true;
   };
 
   Coop.fire = function (x, y) {

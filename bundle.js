@@ -2884,7 +2884,7 @@ function createWorld(opts) {
     G.slots = [];
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
-      G.slots.push({ x: b.x, y: b.y, dy: b.y, i: i, plant: null, pulse: 0, free: false });
+      G.slots.push({ x: b.x, y: b.y, dy: b.y, i: i, plant: null, pulse: 0, free: false, owner: i % 2 });
     }
   }
 
@@ -4915,8 +4915,12 @@ function drawSlots(ctx, world) {
     ctx.fill();
 
     ctx.globalAlpha = (hot ? 0.85 : 0.32) + 0.22 * Math.sin(G.time * 4 + i);
-    ctx.strokeStyle = hot ? '#a6e83f' : '#ffe6a8';
-    ctx.lineWidth = hot ? 3 : 2;
+    // 双人：蓝圈=房主，红圈=队友；单人时用金色
+    let ringCol = '#ffe6a8';
+    if (G.duo) ringCol = (s.owner === 1) ? '#ff7a7a' : '#5fb8ff';
+    // 双人时即使有待放置，也保留蓝/红归属色，只把线加粗
+    ctx.strokeStyle = (hot && !G.duo) ? '#a6e83f' : ringCol;
+    ctx.lineWidth = hot ? 3.4 : 2.2;
     ctx.beginPath();
     ctx.ellipse(0, 0, 29, 12, 0, 0, Math.PI * 2);
     ctx.stroke();

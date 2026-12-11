@@ -145,8 +145,9 @@ window.UI = {
         return;
       }
       if (!coopOn) { window.Coop.openPanel(); return; }   // 点「双人」先开房间面板
-      toast('双人合作：等队友进房间，你先打');
+      toast('双人合作：蓝坑归你，红坑归队友');
       startBattle(1, false);
+      world.G.duo = true;
     }
   },
   start() {
@@ -442,11 +443,26 @@ function buildDock() {
   const G = world.G;
   const planted = G.slots.filter(s => s.plant).length;
   const owned = Object.keys(G.ownedPlants || {}).length;
+  const duo = $('duoBar');
+  if (duo) {
+    const on = !!G.duo;
+    duo.style.display = on ? 'flex' : 'none';
+    if (on) {
+      const p1 = $('duoP1'), p2 = $('duoP2');
+      const linked = !!(window.Coop && Coop.ok);
+      if (p1) p1.style.opacity = '1';
+      if (p2) {
+        p2.style.opacity = linked ? '1' : '.45';
+        p2.textContent = linked ? '🟥 队友' : '🟥 队友(未连接)';
+      }
+    }
+  }
   $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
   if (G.pendingPlant) {
     const pm = worldMod.PMAP[G.pendingPlant];
     const el = elemOf(G.pendingPlant);
-    $('dockTip').textContent = '待放置「' + (pm ? pm.name : G.pendingPlant) + '」' + (el ? ' ' + el.icon + el.name : '') + ' → 点一个空土坑种下';
+    const holeHint = coopGuest ? ' → 点你的红色土坑种下' : ' → 点一个空土坑种下';
+    $('dockTip').textContent = '待放置「' + (pm ? pm.name : G.pendingPlant) + '」' + (el ? ' ' + el.icon + el.name : '') + holeHint;
   } else {
     $('dockTip').textContent = '打怪攒积分 · 升级三选一（植物 ' + planted + '/' + G.slots.length + ' 坑）';
   }
@@ -546,6 +562,7 @@ window.CoopUI = {
     const map = {
       connecting: ['连接中…', '#ffd24d'],
       paused: ['房主正在选择天赋…', '#8fd6ff'],
+      plantable: ['点你的红坑放植物 · 空地补枪', '#ff9a9a'],
       online: ['已连接 · 点屏幕补枪', '#a6e83f'],
       lost: ['掉线重连中…', '#ff8a8a'],
       idle: ['', ''],
@@ -582,6 +599,7 @@ function loop(ts) {
   if (window.Coop) Coop.onFrame();          // 房主：10Hz 广播战场快照
   if (coopGuest && window.CoopUI) {
     if (window.Coop && Coop.paused) CoopUI.status('paused');
+    else if (world.G.pendingPlant) CoopUI.status('plantable');
   }
   try { render.draw(ctx, world); } catch (e) { console.error(e); }
   refreshBattleHUD();
@@ -947,7 +965,25 @@ function onCanvasTap(e) {
   if (paused) return;
   const pt = canvasPoint(e);
   world.G.hoverX = pt.x; world.G.hoverY = pt.y;
-  if (coopGuest) { if (window.Coop) Coop.fire(pt.x, pt.y); return; }
+  if (coopGuest) {
+    const G = world.G;
+    // 优先：点自己的红坑 → 请求放置
+    let idx = -1, bd = 50;
+    G.slots.forEach((s, i) => {
+      const d = Math.hypot(pt.x - s.x, pt.y - s.dy);
+      if (d < bd) { bd = d; idx = i; }
+    });
+    if (idx >= 0) {
+      const s = G.slots[idx];
+      if (s.plant) return toast('这里已经有植物了');
+      if ((s.owner || 0) !== 1) return toast('这是房主的蓝坑');
+      if (!G.pendingPlant) return toast('等升级选到植物才能种');
+      if (window.Coop) Coop.tryPlant(idx);
+      return;
+    }
+    if (window.Coop) Coop.fire(pt.x, pt.y);
+    return;
+  }
   if (world.G.pendingPlant) {
     world.plantAtPoint(pt.x, pt.y);   // 只认土坑，免费种下
     buildDock();
