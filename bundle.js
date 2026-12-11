@@ -2567,8 +2567,8 @@ const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 function stageConfig(stage) {
   return {
     // 一关的怪量：足够把玩家推到 15 级以上（每次升级三选一）
-    total: 32 + stage * 3,
-    hpMul: 1.2 + (stage - 1) * 0.08,
+    total: 72 + stage * 8,
+    hpMul: 1.2 + (stage - 1) * 0.05,
     spdMul: 1.10 + (stage - 1) * 0.05,
     wave: Math.min(16, 4 + Math.floor(stage / 2)),
     interval: Math.max(0.18, 0.55 - stage * 0.03),
@@ -2577,8 +2577,8 @@ function stageConfig(stage) {
 
 /** 升到下一级需要的积分（刻意为「一关 15+ 次天赋」设计） */
 function expNeed(level) {
-  // 一关 39~90 只怪 → 至少 15 次天赋（约每 2 只怪升一级）
-  return 8 + Math.floor(level / 3);
+  // 一关 90~180 只怪，约每 6~9 只怪升一级 → 整关 15~20 次天赋
+  return 5 + Math.floor(level / 5);
 }
 
 /** 游戏世界：纯逻辑，update(dt) 推进一帧 */
@@ -3141,7 +3141,7 @@ function createWorld(opts) {
     }
     G.gold += Math.round(z.def.gold * (1 + heroBonus().gold));
     G.sun += z.def.boss ? 60 : 5;
-    G.exp += z.def.boss ? 18 : (z.def.hp >= 150 ? 8 : 5);
+    G.exp += z.def.boss ? 6 : (z.def.hp >= 150 ? 2 : 1);
     burstAtZ(z, z.def.boss ? 40 : 12);
     if (G.exp >= G.expNext) levelUp();
   }
@@ -3235,8 +3235,20 @@ function createWorld(opts) {
     if (G.toSpawn > 0) {
       G.spawnT -= dt;
       if (G.spawnT <= 0) {
-        spawnZombie(pickZombieType());
-        G.toSpawn--;
+        // 波次：每 10 只来一波 3 连刷，每 25 只混一个 BOSS
+        const idxSpawn = G.spawned;
+        if (idxSpawn > 0 && idxSpawn % 40 === 0 && G.stage >= 3) {
+          spawnZombie('g', -20);
+          G.toSpawn--;
+        } else if (idxSpawn > 0 && idxSpawn % 12 === 0) {
+          for (let b = 0; b < 3 && G.toSpawn > 0; b++) {
+            spawnZombie(pickZombieType(), -b * 14);
+            G.toSpawn--;
+          }
+        } else {
+          spawnZombie(pickZombieType());
+          G.toSpawn--;
+        }
         // 刷卡节奏：开局慢（给玩家发育时间），后段越来越密
         const cfgS = stageConfig(G.stage);
         const rs = clamp(G.spawned / Math.max(1, cfgS.total), 0, 1);
