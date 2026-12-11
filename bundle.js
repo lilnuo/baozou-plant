@@ -319,13 +319,31 @@ const PATH_4 = [
   { x: 420, y: 500 }, { x: 420, y: 690 }, { x: 200, y: 780 }, { x: 200, y: 960 },
 ];
 
+
+/* 多出口路线：左右两个入口，向下汇到基地 */
+const PATHS_A = [
+  [{ x: 96, y: -60 }, { x: 96, y: 250 }, { x: 210, y: 360 }, { x: 430, y: 430 },
+   { x: 430, y: 690 }, { x: 285, y: 770 }],
+  [{ x: 452, y: -60 }, { x: 452, y: 240 }, { x: 320, y: 340 }, { x: 120, y: 470 },
+   { x: 120, y: 700 }, { x: 285, y: 770 }],
+];
+const PATHS_B = [
+  [{ x: 70, y: -60 }, { x: 70, y: 300 }, { x: 200, y: 420 }, { x: 430, y: 470 },
+   { x: 430, y: 720 }, { x: 280, y: 780 }],
+  [{ x: 470, y: -60 }, { x: 470, y: 280 }, { x: 340, y: 400 }, { x: 150, y: 520 },
+   { x: 150, y: 720 }, { x: 280, y: 780 }],
+  [{ x: 270, y: -60 }, { x: 270, y: 200 }, { x: 380, y: 320 }, { x: 380, y: 560 },
+   { x: 210, y: 640 }, { x: 280, y: 780 }],
+];
+
 const MAPS = [
   {
     id: 'mushroom',
     name: '蘑菇林地',
     subtitle: '紫雾弥漫，僵尸从菌菇间涌出',
-    path: PATH_1,
-    pathW: 118,
+    path: PATHS_A[0],
+    paths: PATHS_A,
+    pathW: 108,
     slotOffset: 64,
     slotRatios: [0.10, 0.20, 0.31, 0.42, 0.53, 0.64, 0.76, 0.88],
     theme: {
@@ -343,8 +361,9 @@ const MAPS = [
     id: 'frost',
     name: '冰霜峡谷',
     subtitle: '长直冰道，僵尸冲刺更快',
-    path: PATH_2,
-    pathW: 112,
+    path: PATHS_A[1] ? PATHS_A[1] : PATHS_A[0],
+    paths: [PATHS_A[0], PATHS_A[1]],
+    pathW: 104,
     slotOffset: 62,
     slotRatios: [0.11, 0.22, 0.34, 0.46, 0.58, 0.70, 0.80, 0.90],
     theme: {
@@ -362,8 +381,9 @@ const MAPS = [
     id: 'lava',
     name: '熔岩洞穴',
     subtitle: '双折返窄道，怪多血厚',
-    path: PATH_3,
-    pathW: 122,
+    path: PATHS_B[0],
+    paths: PATHS_B,
+    pathW: 96,
     slotOffset: 66,
     slotRatios: [0.12, 0.24, 0.36, 0.47, 0.58, 0.68, 0.78, 0.89],
     theme: {
@@ -381,8 +401,9 @@ const MAPS = [
     id: 'moon',
     name: '月光庭院',
     subtitle: '蛇形长路，考验布阵',
-    path: PATH_4,
-    pathW: 116,
+    path: PATHS_B[0],
+    paths: [PATHS_B[0], PATHS_B[2]],
+    pathW: 100,
     slotOffset: 64,
     slotRatios: [0.10, 0.21, 0.32, 0.43, 0.54, 0.65, 0.77, 0.88],
     theme: {
@@ -399,8 +420,61 @@ const MAPS = [
 ];
 
 // 预计算每张图的花盆
+/** 点到折线的最近距离 */
+function distToPolyline(pts, x, y) {
+  let min = 1e9;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const L = dx * dx + dy * dy || 1;
+    let t = ((x - a.x) * dx + (y - a.y) * dy) / L;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+    if (d < min) min = d;
+  }
+  return min;
+}
+
+/** 多车道地图的花盆：网格撒点，离所有车道 52~80，彼此间距 >= 74 */
+function slotsForLanes(lanes, want) {
+  const cand = [];
+  for (let x = 40; x <= 500; x += 14) {
+    for (let y = 70; y <= 900; y += 14) {
+      let dmin = 1e9;
+      for (let i = 0; i < lanes.length; i++) dmin = Math.min(dmin, distToPolyline(lanes[i], x, y));
+      if (dmin >= 62 && dmin <= 92) cand.push({ x: x, y: y, d: dmin });
+    }
+  }
+  // 优先贴着路边的点，再按间距铺开
+  cand.sort((a, b) => a.d - b.d);
+  const out = [];
+  for (let i = 0; i < cand.length && out.length < want; i++) {
+    const c = cand[i];
+    let ok = true;
+    for (let j = 0; j < out.length; j++) {
+      if (Math.hypot(out[j].x - c.x, out[j].y - c.y) < 86) { ok = false; break; }
+    }
+    if (ok) out.push({ x: c.x, y: c.y, pulse: 0, free: false, i: out.length });
+  }
+  return out;
+}
+
 MAPS.forEach(m => {
-  m.slots = autoSlots(m.path, 8);
+  const lanes = (m.paths && m.paths.length) ? m.paths : [m.path];
+  const want = lanes.length === 1 ? 8 : (lanes.length === 2 ? 12 : 15);
+  // 每条车道各自出坑位，保证每个入口附近都有塔位
+  const per = Math.ceil(want / lanes.length) + 1;
+  const merged = [];
+  lanes.forEach(lp => {
+    slotsForLanes([lp], per).forEach(sl => {
+      let ok = true;
+      for (let i = 0; i < merged.length; i++) {
+        if (Math.hypot(merged[i].x - sl.x, merged[i].y - sl.y) < 70) { ok = false; break; }
+      }
+      if (ok) merged.push(sl);
+    });
+  });
+  m.slots = merged;
 });
 
 function getMap(index) {
@@ -2512,30 +2586,30 @@ const ROGUE = window.MOD['rogue'];
  */
 
 const PLANTS = [
-  { id: 'sun', name: '向日葵', emoji: '🌻', cost: 60, cd: 1.2, dmg: 9, range: 160, rate: 0.75, kind: 'beam', skill: 'laser', color: '#ffd24d', lv: 8, desc: '发射一道激光，对沿途敌人造成伤害' },
-  { id: 'eggplant', name: '茄子炮手', emoji: '🍆', cost: 90, cd: 1.5, dmg: 34, range: 195, rate: 1.25, kind: 'shell', skill: 'mortar', color: '#a06bff', lv: 8, desc: '发射电磁炮，爆炸后短暂麻痹敌人' },
-  { id: 'torch', name: '火焰树桩', emoji: '🪵', cost: 80, cd: 1.3, dmg: 13, range: 145, rate: 0.42, kind: 'flame', skill: 'flame', color: '#ff8a2b', lv: 8, desc: '持续喷射火焰，范围灼烧' },
-  { id: 'pea', name: '莲蓬射手', emoji: '🌱', cost: 50, cd: 1.0, dmg: 14, range: 175, rate: 0.7, kind: 'shot', skill: 'burst3', color: '#8BE04A', lv: 8, desc: '快速单发，性价比之王' },
-  { id: 'cactus', name: '仙人掌', emoji: '🌵', cost: 110, cd: 1.6, dmg: 40, range: 225, rate: 1.5, kind: 'shot', skill: 'pierce3', color: '#7ed957', lv: 7, desc: '高伤单点，射程长' },
-  { id: 'pome', name: '石榴女王', emoji: '🍎', cost: 140, cd: 1.8, dmg: 30, range: 215, rate: 1.1, kind: 'shot', skill: 'fan5', color: '#e83a5a', lv: 7, desc: '弹幕覆盖，命中多个目标' },
-  { id: 'ice', name: '冰蘑菇', emoji: '❄️', cost: 75, cd: 1.3, dmg: 11, range: 180, rate: 0.8, kind: 'shot', skill: 'frostnova', color: '#8fe8ff', slow: 0.5, lv: 6, desc: '命中减速 50%，控场用' },
-  { id: 'lemon', name: '电柠檬', emoji: '🍋', cost: 120, cd: 1.5, dmg: 26, range: 205, rate: 1.3, kind: 'chain', skill: 'chain5', color: '#ffe14d', lv: 6, desc: '闪电连锁三个目标' },
-  { id: 'chili', name: '辣椒', emoji: '🌶️', cost: 100, cd: 1.4, dmg: 120, range: 160, rate: 6, kind: 'boom', skill: 'selfdestruct', color: '#ff2f6a', lv: 5, desc: '落点大范围爆炸' },
-  { id: 'mouth', name: '大嘴花', emoji: '🐍', cost: 70, cd: 1.4, dmg: 46, range: 132, rate: 1.6, kind: 'bite', skill: 'devour', color: '#7ee055', lv: 3, desc: '近身一口吞，伤害极高' },
+  { id: 'sun', name: '向日葵', emoji: '🌻', cost: 60, cd: 1.2, dmg: 9, range: 160, rate: 0.75, kind: 'beam', skill: 'laser', color: '#ffd24d', lv: 8, desc: '发射一道激光，对沿途敌人造成伤害', elem: 'light' },
+  { id: 'eggplant', name: '茄子炮手', emoji: '🍆', cost: 90, cd: 1.5, dmg: 34, range: 195, rate: 1.25, kind: 'shell', skill: 'mortar', color: '#a06bff', lv: 8, desc: '发射电磁炮，爆炸后短暂麻痹敌人', elem: 'electric' },
+  { id: 'torch', name: '火焰树桩', emoji: '🪵', cost: 80, cd: 1.3, dmg: 13, range: 145, rate: 0.42, kind: 'flame', skill: 'flame', color: '#ff8a2b', lv: 8, desc: '持续喷射火焰，范围灼烧', elem: 'fire' },
+  { id: 'pea', name: '莲蓬射手', emoji: '🌱', cost: 50, cd: 1.0, dmg: 14, range: 175, rate: 0.7, kind: 'shot', skill: 'burst3', color: '#8BE04A', lv: 8, desc: '快速单发，性价比之王', elem: 'nature' },
+  { id: 'cactus', name: '仙人掌', emoji: '🌵', cost: 110, cd: 1.6, dmg: 40, range: 225, rate: 1.5, kind: 'shot', skill: 'pierce3', color: '#7ed957', lv: 7, desc: '高伤单点，射程长', elem: 'pierce' },
+  { id: 'pome', name: '石榴女王', emoji: '🍎', cost: 140, cd: 1.8, dmg: 30, range: 215, rate: 1.1, kind: 'shot', skill: 'fan5', color: '#e83a5a', lv: 7, desc: '弹幕覆盖，命中多个目标', elem: 'blast' },
+  { id: 'ice', name: '冰蘑菇', emoji: '❄️', cost: 75, cd: 1.3, dmg: 11, range: 180, rate: 0.8, kind: 'shot', skill: 'frostnova', color: '#8fe8ff', slow: 0.5, lv: 6, desc: '命中减速 50%，控场用', elem: 'ice' },
+  { id: 'lemon', name: '电柠檬', emoji: '🍋', cost: 120, cd: 1.5, dmg: 26, range: 205, rate: 1.3, kind: 'chain', skill: 'chain5', color: '#ffe14d', lv: 6, desc: '闪电连锁三个目标', elem: 'electric' },
+  { id: 'chili', name: '辣椒', emoji: '🌶️', cost: 100, cd: 1.4, dmg: 120, range: 160, rate: 6, kind: 'boom', skill: 'selfdestruct', color: '#ff2f6a', lv: 5, desc: '落点大范围爆炸', elem: 'blast' },
+  { id: 'mouth', name: '大嘴花', emoji: '🐍', cost: 70, cd: 1.4, dmg: 46, range: 132, rate: 1.6, kind: 'bite', skill: 'devour', color: '#7ee055', lv: 3, desc: '近身一口吞，伤害极高', elem: 'nature' },
   { id: 'nut', name: '坚果墙', emoji: '🌰', cost: 40, cd: 1.6, dmg: 0, range: 0, rate: 0, kind: 'wall', skill: 'reflect', color: '#c98b4a', lv: 2, desc: '不攻击，血量翻倍挡路' },
-  { id: 'dragon', name: '火龙果', emoji: '🐲', cost: 150, cd: 2.0, dmg: 38, range: 240, rate: 1.2, kind: 'beam', skill: 'dragonbreath', color: '#ff5e7e', lv: 4, desc: '龙之吐息，穿透灼烧' },
+  { id: 'dragon', name: '火龙果', emoji: '🐲', cost: 150, cd: 2.0, dmg: 38, range: 240, rate: 1.2, kind: 'beam', skill: 'dragonbreath', color: '#ff5e7e', lv: 4, desc: '龙之吐息，穿透灼烧', elem: 'fire' },
 ];
 
 const PMAP = {};
 PLANTS.forEach(p => (PMAP[p.id] = p));
 
 const ZS = [
-  { id: 'n', name: '小僵尸', hp: 32, spd: 26, dmg: 60, color: '#8fae7a', scale: 1, gold: 4 },
-  { id: 'c', name: '路障僵尸', hp: 80, spd: 23, dmg: 80, color: '#c9a24a', scale: 1, gold: 7 },
-  { id: 'b', name: '铁桶僵尸', hp: 220, spd: 19, dmg: 120, color: '#9aa7b5', scale: 1.05, gold: 14 },
-  { id: 's', name: '暴走僵尸', hp: 120, spd: 40, dmg: 90, color: '#ff6b4a', scale: 0.98, gold: 12 },
-  { id: 'k', name: '小丑僵尸', hp: 160, spd: 30, dmg: 150, color: '#ff5bd1', scale: 1, gold: 18 },
-  { id: 'g', name: '巨人僵尸', hp: 1800, spd: 14, dmg: 400, color: '#6f7d8c', scale: 1.7, gold: 120, boss: 1 },
+  { id: 'n', name: '小僵尸', hp: 32, spd: 26, dmg: 60, color: '#8fae7a', scale: 1, gold: 4, weak: 'fire' },
+  { id: 'c', name: '路障僵尸', hp: 80, spd: 23, dmg: 80, color: '#c9a24a', scale: 1, gold: 7, weak: 'pierce', resist: 'nature' },
+  { id: 'b', name: '铁桶僵尸', hp: 220, spd: 19, dmg: 120, color: '#9aa7b5', scale: 1.05, gold: 14, weak: 'electric', resist: 'pierce' },
+  { id: 's', name: '暴走僵尸', hp: 120, spd: 40, dmg: 90, color: '#ff6b4a', scale: 0.98, gold: 12, weak: 'ice', resist: 'fire' },
+  { id: 'k', name: '小丑僵尸', hp: 160, spd: 30, dmg: 150, color: '#ff5bd1', scale: 1, gold: 18, weak: 'blast', resist: 'electric' },
+  { id: 'g', name: '巨人僵尸', hp: 1800, spd: 14, dmg: 400, color: '#6f7d8c', scale: 1.7, gold: 120, boss: 1, weak: 'electric', resist: 'blast' },
 ];
 
 const ABILITIES = [
@@ -2676,6 +2750,7 @@ function createWorld(opts) {
     gemSlots: (opts && opts.gemSlots) || {},
     slots: [],
     path: [],
+    paths: [],
     home: { x: 280, y: 890 },
     onLevelUp: null,
     onGameOver: null,
@@ -2712,26 +2787,34 @@ function createWorld(opts) {
     };
   }
 
-  function buildPath() {
+  function buildOnePath(src) {
     const k = G.VH / 960;
-    const map = currentMap();
-    const src = map.path;
     const pts = [];
     for (let i = 0; i < src.length; i++) {
       const p = src[i];
-      // 最后一个点固定到底部（基地位置），其余等比缩放
       pts.push({ x: p.x, y: i === src.length - 1 ? G.VH - 250 : p.y * k });
     }
     let len = 0;
-    G.path = [];
+    const out = [];
     for (let i = 0; i < pts.length; i++) {
       if (i > 0) len += dist(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
-      G.path.push({ x: pts[i].x, y: pts[i].y, len: len });
+      out.push({ x: pts[i].x, y: pts[i].y, len: len });
     }
-    G.path.total = len;
+    out.total = len;
+    return out;
+  }
+
+  function buildPath() {
+    const k = G.VH / 960;
+    const map = currentMap();
+    // 多出口：map.paths 有几条就是几个入口，全部汇到基地
+    const srcs = (map.paths && map.paths.length) ? map.paths : [map.path];
+    G.paths = srcs.map(buildOnePath);
+    G.path = G.paths[0];
     G.pathW = map.pathW || 118;
     G.theme = map.theme;
-    G.home.x = src[src.length - 1].x;
+    const lastPts = (map.path || [])[map.path.length - 1] || { x: 280, y: 960 };
+    G.home.x = lastPts.x;
     G.home.y = G.VH - 250;
     // 花盆按地图缩放
     for (let i = 0; i < G.slots.length; i++) {
@@ -2745,9 +2828,9 @@ function createWorld(opts) {
     }
   }
 
-  function pathPoint(d) {
-    const N = G.path;
-    if (!N.length) return { x: 0, y: 0, ang: Math.PI / 2 };
+  function pathPoint(d, lane) {
+    const N = (G.paths && G.paths[lane || 0]) || G.path;
+    if (!N || !N.length) return { x: 0, y: 0, ang: Math.PI / 2 };
     d = clamp(d, 0, N.total);
     for (let i = 1; i < N.length; i++) {
       if (N[i].len >= d) {
@@ -2760,6 +2843,11 @@ function createWorld(opts) {
     }
     const l = N[N.length - 1];
     return { x: l.x, y: l.y, ang: Math.PI / 2 };
+  }
+
+  /** 僵尸当前坐标（带出口车道） */
+  function zpt(z) {
+    return pathPoint(z.d, z.lane || 0);
   }
 
   function initSlots() {
@@ -3138,8 +3226,10 @@ function createWorld(opts) {
     return z;
   }
   /** 刷怪：创建 + 应用本关难度（属性强化/被动/精英） */
-  function spawnZombie(tid, d) {
+  function spawnZombie(tid, d, lane) {
     const z = spawnZombieRaw(tid, d);
+    const nLane = (G.paths && G.paths.length) || 1;
+    z.lane = (lane == null) ? Math.floor(Math.random() * nLane) : (lane % nLane);
     // 同关内随时间变硬：最后刷的怪约 3 倍血
     const cfg = stageConfig(G.stage);
     const ratio = clamp(G.spawned / Math.max(1, cfg.total), 0, 1);
@@ -3151,9 +3241,21 @@ function createWorld(opts) {
   }
 
   /* ---------- 伤害 ---------- */
+  const ELEM_MUL = { weak: 1.6, resist: 0.5 };
+  /** 元素克制：弱点 1.6×，抗性 0.5× */
+  function elemMul(def, elem) {
+    if (!def || !elem) return 1;
+    if (def.weak === elem) return ELEM_MUL.weak;
+    if (def.resist === elem) return ELEM_MUL.resist;
+    return 1;
+  }
+
   function damageZombie(z, dmg, opt) {
     if (!z || !z.alive) return;
-    // ===== 被动技能：硬皮/铁壁/幽灵 =====
+    // ===== 属性克制：弱点 1.6×，抗性 0.5× =====
+    const el = (opt && opt.elem) || G._elem;
+    if (el && el !== 'none') dmg *= elemMul(z.def, el);
+    // ===== 被动技能：硬皮/铁壁/幽灵 ====
     if (z.armorPct) dmg *= (1 - z.armorPct);
     if (z.skills && z.skills.indexOf('bulwark') >= 0) {
       z._bwT = (z._bwT || 0) - (G.time - (z._lastHit || 0));
@@ -3163,7 +3265,7 @@ function createWorld(opts) {
     // 远程弹道可被幽灵闪避
     if (opt && opt.isBullet && z.ghostVal && Math.random() < z.ghostVal) {
       if (G.floats && Math.random() < 0.3) {
-        const mp = pathPoint(z.d);
+        const mp = zpt(z);
         G.floats.push({ x: mp.x, y: mp.y - 40, txt: 'MISS', t: 0, life: 0.5, color: '#cfd8ff' });
       }
       return;
@@ -3182,7 +3284,7 @@ function createWorld(opts) {
     G.dmgTotal += dmg;
     // 伤害飘字（大额才显示，避免刷屏）
     if (dmg >= 8) {
-      const pz = pathPoint(z.d);
+      const pz = zpt(z);
       G.dmgTexts.push({
         x: pz.x + rnd(-8, 8),
         y: pz.y - 46 * z.scale,
@@ -3253,7 +3355,7 @@ function createWorld(opts) {
   }
 
   function burstAtZ(z, n) {
-    const p = pathPoint(z.d);
+    const p = zpt(z);
     for (let i = 0; i < n; i++) {
       G.parts.push({
         x: p.x + rnd(-10, 10),
@@ -3355,7 +3457,7 @@ function createWorld(opts) {
       for (let i = 0; i < G.zombies.length; i++) {
         const z0 = G.zombies[i];
         if (!z0.alive) continue;
-        const p0 = pathPoint(z0.d);
+        const p0 = zpt(z0);
         const d0 = dist(p0.x, p0.y, G.home.x, G.home.y - 34);
         if (d0 < bd) {
           bd = d0;
@@ -3411,7 +3513,7 @@ function createWorld(opts) {
           for (let r1 = 0; r1 < G.zombies.length; r1++) {
             const zr = G.zombies[r1];
             if (!zr.alive) continue;
-            const pr = pathPoint(zr.d);
+            const pr = zpt(zr);
             if (dist(pr.x, pr.y, bx, by) < tw.def.range * 1.25) damageZombie(zr, bdmg, { burn: 14 });
           }
           G.firezones.push({ x: bx, y: by, r: 80, t: 0, life: 4, tick: 0, dmg: bdmg * 0.12 });
@@ -3431,7 +3533,7 @@ function createWorld(opts) {
       for (let k = 0; k < G.zombies.length; k++) {
         const zz = G.zombies[k];
         if (!zz.alive) continue;
-        const pz = pathPoint(zz.d);
+        const pz = zpt(zz);
         const dz = dist(pz.x, pz.y, s.x, s.dy - 14);
         if (dz < range && dz < minD) {
           minD = dz;
@@ -3452,6 +3554,7 @@ function createWorld(opts) {
       const plantBase = BASEMOD.totalBonus(G.buildings || {}).plantDmg || 0;
       const dmg = tw.def.dmg * (tw.dmgMul || 1) * (1 + G.level * 0.06) * (1 + heroBonus().atk * 0.004) * (1 + plantBase) * (1 + (tw.gemDmg || 0));
       const def = tw.def;
+      G._elem = def.elem || null;       // 本次攻击的元素（供克制结算）
       const skill = def.skill || 'shot';
       const ang = tw.angle;
       const sx = s.x;
@@ -3468,7 +3571,7 @@ function createWorld(opts) {
         for (let m = 0; m < G.zombies.length; m++) {
           const zb = G.zombies[m];
           if (!zb.alive) continue;
-          const pb = pathPoint(zb.d);
+          const pb = zpt(zb);
           if (pointSegDist(pb.x, pb.y, sx, sy, ex, ey) < 24) damageZombie(zb, dmg, {});
         }
 
@@ -3521,7 +3624,7 @@ function createWorld(opts) {
         for (let m = 0; m < G.zombies.length; m++) {
           const zb = G.zombies[m];
           if (!zb.alive) continue;
-          const pb = pathPoint(zb.d);
+          const pb = zpt(zb);
           if (dist(pb.x, pb.y, sx, sy) < R) {
             damageZombie(zb, dmg, { slow: 3.5 * (1 + (tw.gemSlow || 0)), freeze: 1.0 });
           }
@@ -3539,11 +3642,11 @@ function createWorld(opts) {
         const maxChain = 5 + (tw.gemChain || 0);
         for (let ci = 1; ci < maxChain; ci++) {
           let nx = null, nd = 1e9, np = null;
-          const cp = pathPoint(cur.d);
+          const cp = zpt(cur);
           for (let q = 0; q < G.zombies.length; q++) {
             const zc = G.zombies[q];
             if (!zc.alive || used.indexOf(zc) >= 0) continue;
-            const pc = pathPoint(zc.d);
+            const pc = zpt(zc);
             const dc = dist(pc.x, pc.y, cp.x, cp.y);
             if (dc < 150 && dc < nd) { nd = dc; nx = zc; np = pc; }
           }
@@ -3587,7 +3690,7 @@ function createWorld(opts) {
         for (let n2 = 0; n2 < G.zombies.length; n2++) {
           const zf = G.zombies[n2];
           if (!zf.alive) continue;
-          const pf = pathPoint(zf.d);
+          const pf = zpt(zf);
           const df = dist(pf.x, pf.y, sx, sy);
           const da = Math.abs(angDiff(Math.atan2(pf.y - sy, pf.x - sx), ang));
           if (df < flen && da < 0.42) damageZombie(zf, dmg * 0.85, { burn: 12 });
@@ -3633,7 +3736,7 @@ function createWorld(opts) {
           for (let r1 = 0; r1 < G.zombies.length; r1++) {
             const zr = G.zombies[r1];
             if (!zr.alive) continue;
-            const pr = pathPoint(zr.d);
+            const pr = zpt(zr);
             if (dist(pr.x, pr.y, sx, sy) < def.range * 1.25) damageZombie(zr, dmg, { burn: 14 });
           }
           G.firezones.push({ x: sx, y: sy, r: 80, t: 0, life: 4, tick: 0, dmg: dmg * 0.12 });
@@ -3673,7 +3776,7 @@ function createWorld(opts) {
           for (let z1 = 0; z1 < G.zombies.length; z1++) {
             const zz1 = G.zombies[z1];
             if (!zz1.alive) continue;
-            const pz1 = pathPoint(zz1.d);
+            const pz1 = zpt(zz1);
             if (dist(pz1.x, pz1.y, b.x, b.y) < b.aoe) {
               damageZombie(zz1, b.dmg, { stun: b.stun, slow: 1.2 });
             }
@@ -3701,7 +3804,7 @@ function createWorld(opts) {
         const zh = G.zombies[h1];
         if (!zh.alive) continue;
         if (b.hitSet && b.hitSet.indexOf(zh) >= 0) continue;
-        const ph = pathPoint(zh.d);
+        const ph = zpt(zh);
         if (dist(ph.x, ph.y, b.x, b.y) < 22 * zh.scale) { hit = zh; break; }
       }
 
@@ -3710,12 +3813,12 @@ function createWorld(opts) {
 
         /* 溅射（石榴籽） */
         if (b.splash) {
-          const ph0 = pathPoint(hit.d);
+          const ph0 = zpt(hit);
           G.novas.push({ x: ph0.x, y: ph0.y, r: 0, max: b.splash, t: 0, life: 0.26, color: '#ff8a9a' });
           for (let z2 = 0; z2 < G.zombies.length; z2++) {
             const zz2 = G.zombies[z2];
             if (!zz2.alive || zz2 === hit) continue;
-            const pz2 = pathPoint(zz2.d);
+            const pz2 = zpt(zz2);
             if (dist(pz2.x, pz2.y, ph0.x, ph0.y) < b.splash) damageZombie(zz2, b.dmg * 0.55, {});
           }
         }
@@ -3771,8 +3874,8 @@ function createWorld(opts) {
         for (let z3 = 0; z3 < G.zombies.length; z3++) {
           const zz3 = G.zombies[z3];
           if (!zz3.alive) continue;
-          const pz3 = pathPoint(zz3.d);
-          if (dist(pz3.x, pz3.y, fz.x, fz.y) < fz.r && !zz3.immuneFire) damageZombie(zz3, fz.dmg, { burn: 6 });
+          const pz3 = zpt(zz3);
+          if (dist(pz3.x, pz3.y, fz.x, fz.y) < fz.r && !zz3.immuneFire) damageZombie(zz3, fz.dmg, { burn: 6, elem: 'fire' });
         }
       }
       if (fz.t >= fz.life) fz.alive = false;
@@ -3797,7 +3900,7 @@ function createWorld(opts) {
       for (let sq = 0; sq < G.slots.length; sq++) {
         const sw = G.slots[sq];
         if (!sw.plant || sw.plant.def.skill !== 'reflect') continue;
-        const pzw = pathPoint(z.d);
+        const pzw = zpt(z);
         if (dist(pzw.x, pzw.y, sw.x, sw.dy) < 78) {
           const reflect = sw.plant.reflectDmg || sw.plant.def.reflectDmg || 0;
           if (reflect > 0) {
@@ -3833,10 +3936,10 @@ function createWorld(opts) {
         z._healT = (z._healT || 0) - dt;
         if (z._healT <= 0) {
           z._healT = 1;
-          const zp = pathPoint(z.d);
+          const zp = zpt(z);
           for (const o of G.zombies) {
             if (!o.alive || o === z) continue;
-            const op = pathPoint(o.d);
+            const op = zpt(o);
             if (dist(zp.x, zp.y, op.x, op.y) < 90) o.hp = Math.min(o.hpMax, o.hp + z.healVal);
           }
         }
@@ -3856,7 +3959,7 @@ function createWorld(opts) {
       }
       z.d += z.spd * (z.slow > 0 ? 0.5 : 1) * dt;
       z.wob += dt * 6;
-      if (z.d >= G.path.total - 6) {
+      if (z.d >= ((G.paths && G.paths[z.lane || 0]) || G.path).total - 6) {
         z.alive = false;
         G.leaked++;
         G.hp -= z.def.dmg;
@@ -3965,6 +4068,7 @@ function createWorld(opts) {
     update: update,
     resize: resize,
     pathPoint: pathPoint,
+    zpt: zpt,
     selectCard: selectCard,
     cancelSelect: cancelSelect,
     plantAtPoint: plantAtPoint,
@@ -4365,15 +4469,15 @@ function draw(ctx, world) {
 
   /* 僵尸按 y 排序，做出前后遮挡 */
   const zs = G.zombies.slice().sort(function (a, b) {
-    return world.pathPoint(a.d).y - world.pathPoint(b.d).y;
+    return world.zpt(a).y - world.zpt(b).y;
   });
   let i;
   for (i = 0; i < zs.length; i++) {
-    if (world.pathPoint(zs[i].d).y < G.home.y - 10) drawZombie(ctx, world, zs[i]);
+    if (world.zpt(zs[i]).y < G.home.y - 10) drawZombie(ctx, world, zs[i]);
   }
   drawHero(ctx, G);
   for (i = 0; i < zs.length; i++) {
-    if (world.pathPoint(zs[i].d).y >= G.home.y - 10) drawZombie(ctx, world, zs[i]);
+    if (world.zpt(zs[i]).y >= G.home.y - 10) drawZombie(ctx, world, zs[i]);
   }
 
   for (i = 0; i < G.bullets.length; i++) drawBullet(ctx, G.bullets[i]);
@@ -4413,7 +4517,7 @@ function draw(ctx, world) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ff9a5a';
     for (i = 0; i < G.zombies.length; i++) {
-      const zp = world.pathPoint(G.zombies[i].d);
+      const zp = world.zpt(G.zombies[i]);
       ctx.fillText(Math.round(G.zombies[i].hp), zp.x, zp.y - 48 * G.zombies[i].scale);
     }
   }
@@ -4511,7 +4615,13 @@ function drawGround(ctx, G, VW, VH) {
 
 function drawRoad(ctx, world, VW, VH) {
   const G = world.G;
-  const N = G.path;
+  const lanes = (G.paths && G.paths.length) ? G.paths : [G.path];
+  for (let li = 0; li < lanes.length; li++) drawOneRoad(ctx, world, VW, VH, lanes[li]);
+}
+
+function drawOneRoad(ctx, world, VW, VH, N0) {
+  const G = world.G;
+  const N = N0;
   if (!N.length) return;
 
   function strokeLine() {
@@ -4983,7 +5093,7 @@ function drawHero(ctx, G) {
 }
 
 function drawZombie(ctx, world, z) {
-  const p = world.pathPoint(z.d);
+  const p = world.zpt(z);
   const sc = z.scale;
   const bob = Math.sin(z.wob) * 2;
   ctx.save();

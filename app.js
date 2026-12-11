@@ -160,7 +160,14 @@ window.UI = {
     const cost = world.upgradeCost(i);
     const lv = p.lv || 1;
     const gold = Math.floor(world.G.gold);
+    const el = p.def.elem ? ELEMS[p.def.elem] : null;
+    const ZS = worldMod.ZS || [];
+    const strongVs = el ? ZS.filter(z => z.weak === p.def.elem) : [];
+    const weakVs = el ? ZS.filter(z => z.resist === p.def.elem) : [];
     showMask('<div class="st">' + p.def.emoji + ' ' + p.def.name + ' Lv' + lv + '</div>' +
+      (el ? '<div style="text-align:center;font-size:12px;color:' + el.color + ';font-weight:900">' + el.icon + ' ' + el.name + '属性 · 克制 +60%</div>' : '') +
+      (strongVs.length ? '<div style="text-align:center;font-size:11px;color:#a6e83f;margin-top:4px">克制：' + strongVs.map(z => z.name).join('、') + '</div>' : '') +
+      (weakVs.length ? '<div style="text-align:center;font-size:11px;color:#ff8a8a;margin-top:2px">被抗：' + weakVs.map(z => z.name).join('、') + '</div>' : '') +
       '<div style="text-align:center;color:#c9b48e;font-size:12px;line-height:1.8;margin:8px 0">' +
       '伤害 ×' + (p.dmgMul || 1).toFixed(2) + ' · 射程 ×' + (p.rangeMul || 1).toFixed(2) + ' · 攻速 ×' + (p.rateMul || 1).toFixed(2) +
       '<br>当前金币 🪙' + gold + '</div>' +
@@ -352,6 +359,21 @@ function fitCanvas() {
   ctx.setTransform(dpr * scale_, 0, 0, dpr * scale_, 0, 0);
 }
 
+/* ============ 属性克制 ============ */
+const ELEMS = {
+  fire:     { name: '火焰', color: '#ff7a2b', icon: '🔥' },
+  ice:      { name: '冰霜', color: '#8fe8ff', icon: '❄️' },
+  electric: { name: '电磁', color: '#ffe14d', icon: '⚡' },
+  pierce:   { name: '穿刺', color: '#d9ff6a', icon: '🌵' },
+  blast:    { name: '爆炸', color: '#ff5e7e', icon: '💥' },
+  nature:   { name: '自然', color: '#8BE04A', icon: '🌱' },
+  light:    { name: '光辉', color: '#ffd24d', icon: '☀️' },
+};
+function elemOf(pid) {
+  const d = worldMod.PMAP[pid];
+  return d && d.elem ? ELEMS[d.elem] : null;
+}
+
 /* ============ 底部状态栏（没有植物卡：植物只来自升级三选一并自动种下） ============ */
 function buildDock() {
   const G = world.G;
@@ -360,7 +382,8 @@ function buildDock() {
   $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
   if (G.pendingPlant) {
     const pm = worldMod.PMAP[G.pendingPlant];
-    $('dockTip').textContent = '待放置「' + (pm ? pm.name : G.pendingPlant) + '」→ 点一个空土坑种下';
+    const el = elemOf(G.pendingPlant);
+    $('dockTip').textContent = '待放置「' + (pm ? pm.name : G.pendingPlant) + '」' + (el ? ' ' + el.icon + el.name : '') + ' → 点一个空土坑种下';
   } else {
     $('dockTip').textContent = '打怪攒积分 · 升级三选一（植物 ' + planted + '/' + G.slots.length + ' 坑）';
   }
