@@ -2503,7 +2503,7 @@ const RPG = window.MOD['rpg'];
 const BASEMOD = window.MOD['base'];
 const DIFFMOD = window.MOD['difficulty'];
 const GEMMOD = window.MOD['gems'];
-const ROGUE = window.MOD['ROGUE'];
+const ROGUE = window.MOD['rogue'];
 /**
  * 游戏数据结构与纯逻辑（不含渲染、不含 wx API）
  * 这样既能被小程序页面调用，也能在 Node 里做单元测试。

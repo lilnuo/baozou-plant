@@ -59,6 +59,7 @@ let selectedStage = 1;
 let paused = false;
 let lastTs = 0;
 let rafId = null;
+let initialChoosing = false;   // 开局三选一进行中（避免被主循环当成升级弹窗）
 let canvas = $('gameCv');
 let ctx = canvas.getContext('2d');
 let scale = 1;
@@ -89,6 +90,15 @@ function go(page) {
   if (page === 'stage') refreshStage();
   if (page !== 'battle') stopLoop();
 }
+/* 底部导航：统一绑定（之前漏绑，点到没反应） */
+function bindNav() {
+  document.querySelectorAll('#nav .nv').forEach(n => {
+    const p = n.dataset.p;
+    if (!p) return;
+    n.onclick = () => go(p);
+  });
+}
+bindNav();
 window.UI = {
   go,
   mode(m) {
@@ -238,7 +248,12 @@ function startBattle(stage, endless) {
   // 同步已解锁植物到 world
   world.G.ownedPlants = S.ownedPlants || { sun: true, pea: true };
   world.G.plantBoosts = S.plantBoosts || {};
+  initialChoosing = true;
   go('battle');
+  // 启动主循环（此前从未启动，导致战斗完全没反应）
+  lastTs = 0;
+  stopLoop();
+  rafId = requestAnimationFrame(loop);
   setTimeout(() => {
     fitCanvas(); buildDock(); refreshBattleHUD();
     // 开局先来一次三选一（让玩家选初始植物）
@@ -268,26 +283,35 @@ function fitCanvas() {
 }
 
 /* ============ 卡槽 ============ */
+let dockSig = '';
 function buildDock() {
   const G = world.G;
   const owned = G.ownedPlants || {};
-  $('dockGrid').innerHTML = worldMod.PLANTS.filter(p => owned[p.id]).map(p => {
-    const st = (G.stars && G.stars[p.id]) || 0;
-    const cd = G.cds[p.id] || 0;
-    return '<div class="pcard ' + (G.selected === p.id ? 'sel' : '') + ' ' + (G.sun < p.cost ? 'poor' : '') + ' ' + (cd > 0 ? 'cd' : '') + '" data-id="' + p.id + '">' +
-      '<span class="pe">' + p.emoji + '</span><span class="pn">' + p.name + '</span><span class="pc">☀' + p.cost + '</span>' +
-      '<span class="st">' + '★'.repeat(st) + '</span>' +
-      (cd > 0 ? '<div class="cdtxt">' + cd.toFixed(1) + '</div>' : '') + '</div>';
-  }).join('');
-  document.querySelectorAll('#dockGrid .pcard').forEach(c => {
-    c.onclick = () => {
-      world.selectCard(c.dataset.id);
-      buildDock();
-    };
-  });
+  const list = worldMod.PLANTS.filter(p => owned[p.id]);
+  const sig = list.map(p => p.id + '~' + ((G.stars && G.stars[p.id]) || 0) + '~' +
+      (G.cds[p.id] || 0).toFixed(1) + '~' + (G.sun < p.cost ? 'p' : '')).join('|') +
+    '|sel=' + (G.selected || '') + '|sun=' + Math.floor(G.sun);
+  if (sig !== dockSig) {
+    dockSig = sig;
+    $('dockGrid').innerHTML = list.map(p => {
+      const st = (G.stars && G.stars[p.id]) || 0;
+      const cd = G.cds[p.id] || 0;
+      return '<div class="pcard ' + (G.selected === p.id ? 'sel' : '') + ' ' + (G.sun < p.cost ? 'poor' : '') + ' ' + (cd > 0 ? 'cd' : '') + '" data-id="' + p.id + '">' +
+        '<span class="pe">' + p.emoji + '</span><span class="pn">' + p.name + '</span><span class="pc">☀' + p.cost + '</span>' +
+        '<span class="st">' + '★'.repeat(st) + '</span>' +
+        (cd > 0 ? '<div class="cdtxt">' + cd.toFixed(1) + '</div>' : '') + '</div>';
+    }).join('');
+  }
   $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
   $('dockTip').textContent = G.selected ? ('已选「' + worldMod.PMAP[G.selected].name + '」→ 点地面空地种下') : '点卡片选植物，再点地面种下';
 }
+/* 事件委托：卡槽每帧可能重建，逐卡绑定会丢点击 */
+$('dockGrid').addEventListener('click', e => {
+  const c = e.target.closest ? e.target.closest('.pcard') : null;
+  if (!c) return;
+  world.selectCard(c.dataset.id);
+  buildDock();
+});
 
 /* ============ 战斗 HUD ============ */
 function refreshBattleHUD() {
@@ -312,7 +336,7 @@ function loop(ts) {
   lastTs = ts;
   if (!paused) {
     world.update(dt);
-    if (world.G.choosing) { showChoose(false); world.G.choosing = false; }
+    if (world.G.choosing && !initialChoosing) { showChoose(false); world.G.choosing = false; }
     if (world.G.over) { world.G.over = false; showOver(); }
   }
   try { render.draw(ctx, world); } catch (e) { console.error(e); }
@@ -584,6 +608,7 @@ function showChoose(initial) {
     '<div class="resultGrid">' + html + '</div>');
   document.querySelectorAll('#sheet [data-idx]').forEach(c => {
     c.onclick = () => {
+      initialChoosing = false;
       const a = choices[+c.dataset.idx];
       if (a) {
         window.MOD.rogue.applyChoice(S, a);       // 写入存档
