@@ -464,10 +464,11 @@ const SINGLE = {
 };
 MAPS.forEach(m => {
   const one = SINGLE[m.id] || m.path;
+  // 只启用「1 个出口 / 2 个出口」两种形态：
+  // 三出口在塔位数不变的情况下会直接凑不出覆盖，实测必死，先关掉
   m.pathVariants = [
-    [one],                       // 1 个出口
-    (m.paths && m.paths.length >= 2) ? m.paths.slice(0, 2) : [one, PATHS_A[1]],   // 2 个出口
-    (m.paths && m.paths.length >= 3) ? m.paths.slice(0, 3) : PATHS_B,             // 3 个出口
+    [one],
+    (m.paths && m.paths.length >= 2) ? m.paths.slice(0, 2) : [one, PATHS_A[1]],
   ];
 });
 
@@ -2653,8 +2654,8 @@ const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 function stageConfig(stage) {
   return {
     // 一关的怪量：足够把玩家推到 15 级以上（每次升级三选一）
-    total: 150 + stage * 12,
-    hpMul: 1.2 + (stage - 1) * 0.05,
+    total: 140 + stage * 8,
+    hpMul: 2.2 + (stage - 1) * 0.18,
     spdMul: 1.10 + (stage - 1) * 0.05,
     wave: Math.min(16, 4 + Math.floor(stage / 2)),
     interval: Math.max(0.18, 0.55 - stage * 0.03),
@@ -2731,6 +2732,7 @@ function createWorld(opts) {
     bestCombo: 0,
     leaked: 0,
     oneStage: false,
+    diffMul: 1,
     win: false,
     plantsPlaced: 0,
     sunUsed: 0,
@@ -2905,6 +2907,8 @@ function createWorld(opts) {
   function reset(startStage, exitVariant) {
     G.stage = startStage || 1;
     if (exitVariant != null) G.exitVariant = exitVariant;
+    const variantLanes = laneSources().length;
+    const hpBase = Math.round(2600 * (1 + 0.35 * (variantLanes - 1)));
     G.wave = 1;
     G.waveTotal = 6;
     G.zombies = [];
@@ -2922,8 +2926,8 @@ function createWorld(opts) {
     G.dmgTexts = [];
     G.sun = 80;
     G.gold = 0;
-    G.hp = 2600;
-    G.hpMax = 2600;
+    G.hp = hpBase;
+    G.hpMax = hpBase;
     G.level = 1;
     G.exp = 0;
     G.expNext = expNeed(1);
@@ -3237,7 +3241,7 @@ function createWorld(opts) {
       if (ZS[i].id === tid) { def = ZS[i]; break; }
     }
     const mapDiff = (currentMap().diff) || { hp: 1, spd: 1, count: 1 };
-    const hp = def.hp * stageConfig(G.stage).hpMul * (mapDiff.hp || 1);
+    const hp = def.hp * stageConfig(G.stage).hpMul * (mapDiff.hp || 1) * (G.diffMul || 1);
     const z = {
       def: def, id: tid, d: d == null ? 0 : d,
       hp: hp, hpMax: hp,
@@ -3261,8 +3265,9 @@ function createWorld(opts) {
     // 同关内随时间变硬：最后刷的怪约 3 倍血
     const cfg = stageConfig(G.stage);
     const ratio = clamp(G.spawned / Math.max(1, cfg.total), 0, 1);
-    const ramp = 1 + 3.6 * Math.pow(ratio, 1.5);
-    z.hp *= ramp; z.hpMax *= ramp;
+    const ramp = 1 + 3.5 * Math.pow(ratio, 1.5);
+    const useRamp = z.def.boss ? 1 + (ramp - 1) * 0.35 : ramp;   // BOSS 只吃 35% 的成长
+    z.hp *= useRamp; z.hpMax *= useRamp;
     G.spawned++;
     DIFFMOD.applyDifficulty(z, DIFFMOD.diffFor(G.stage), G.stage);
     return z;
@@ -3456,12 +3461,27 @@ function createWorld(opts) {
       G.spawnT -= dt;
       if (G.spawnT <= 0) {
         const plan = G.wavePlan || [];
-        const perWave = plan[G.waveIdx] || 6;
+        // 出口越多，单波压力越分散：按车道数归一化，避免三出口关直接必死
+        const lanes = (G.paths && G.paths.length) || 1;
+        const laneScale = lanes === 1 ? 1.1 : (lanes === 2 ? 1.0 : 0.62);
+        const rsW = clamp(G.spawned / Math.max(1, stageConfig(G.stage).total), 0, 1);
+        // 单波数量：开局 2~3 只，末段十几只，跟着玩家成长曲线走
+        const perWave = Math.max(2, Math.round((2 + 15 * Math.pow(rsW, 1.15)) * laneScale * (G.diffMul > 1 ? 1.15 : 1)));
         G.waveIdx++;
         const isLast = G.waveIdx >= (G.waveCount || plan.length || 1);
+        // 每波只从部分出口进攻（三出口时同时开 2 路），避免一次三线全压
+        const totalLanes = (G.paths && G.paths.length) || 1;
+        const activeN = Math.min(totalLanes, 2);
+        const laneOrder = [];
+        for (let li = 0; li < totalLanes; li++) laneOrder.push(li);
+        for (let si2 = laneOrder.length - 1; si2 > 0; si2--) {
+          const rj = Math.floor(Math.random() * (si2 + 1));
+          const tmp = laneOrder[si2]; laneOrder[si2] = laneOrder[rj]; laneOrder[rj] = tmp;
+        }
+        const lanesThisWave = laneOrder.slice(0, activeN);
         let left = Math.min(perWave, G.toSpawn);
         for (let b = 0; b < left; b++) {
-          spawnZombie(pickZombieType(), -rnd(0, 60));
+          spawnZombie(pickZombieType(), -rnd(0, 60), lanesThisWave[b % activeN]);
           G.toSpawn--;
         }
         // 最后一波必带 BOSS
@@ -3469,7 +3489,7 @@ function createWorld(opts) {
         else if (G.stage >= 4 && G.waveIdx % 5 === 0 && G.toSpawn > 0) { spawnZombie('g', -30); G.toSpawn--; }
         // 波间隔：塔防节奏，波与波之间有几秒喘息
         const rs = clamp(G.spawned / Math.max(1, stageConfig(G.stage).total), 0, 1);
-        G.spawnT = Math.max(2.0, 5.5 - 3.0 * rs) * rnd(0.9, 1.1);
+        G.spawnT = Math.max(1.4, 4.0 - 2.4 * rs) * rnd(0.9, 1.1);
       }
     }
 
@@ -3500,7 +3520,7 @@ function createWorld(opts) {
         const hb = heroBonus();
         const isCrit = Math.random() < hb.critRate;
         // 角色是主力：伤害随「天赋等级」成长，保证前期也能滚起来
-        const heroDmg = hb.atk * 1.2 * (2.6 + G.level * 0.35) * (isCrit ? 1 + hb.critDmg : 1);
+        const heroDmg = hb.atk * 1.2 * (1.3 + G.level * 0.12) * (isCrit ? 1 + hb.critDmg : 1);
         G.bullets.push({
           x: G.home.x,
           y: G.home.y - 44,
@@ -3580,7 +3600,7 @@ function createWorld(opts) {
       tw.kick = 1;
 
       const plantBase = BASEMOD.totalBonus(G.buildings || {}).plantDmg || 0;
-      const dmg = tw.def.dmg * (tw.dmgMul || 1) * (1 + G.level * 0.06) * (1 + heroBonus().atk * 0.004) * (1 + plantBase) * (1 + (tw.gemDmg || 0));
+      const dmg = tw.def.dmg * (tw.dmgMul || 1) * (1 + G.level * 0.03) * (1 + heroBonus().atk * 0.004) * (1 + plantBase) * (1 + (tw.gemDmg || 0));
       const def = tw.def;
       G._elem = def.elem || null;       // 本次攻击的元素（供克制结算）
       const skill = def.skill || 'shot';

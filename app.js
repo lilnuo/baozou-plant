@@ -27,7 +27,7 @@ function defaultSave() {
     gems: {}, gemSlots: {},
     buildings: {}, lastCollect: Date.now(),
     clearedStages: [], stageStars: {},
-    bestStage: 1, totalKill: 0, rev: 0, savedAt: 0, lastStage: 1,
+    bestStage: 1, totalKill: 0, rev: 0, savedAt: 0, lastStage: 1, diffMul: 1,
     recent: [],
   };
 }
@@ -94,6 +94,7 @@ function syncWorldSave() {
   world.G.buildings = S.buildings;
   world.G.gems = S.gems;
   world.G.heroLevel = S.heroLevel;
+  world.G.diffMul = S.diffMul || 1;
   world.G.ownedPlants = S.ownedPlants || { sun: true, pea: true };
   world.G.plantBoosts = S.plantBoosts || {};
   world.G.petId = S.petId;
@@ -148,7 +149,22 @@ window.UI = {
       startBattle(1, false);
     }
   },
-  start() { go('stage'); },
+  start() {
+    // 先选难度，再进关卡列表
+    showMask('<div class="st">选择难度</div>' +
+      '<div style="text-align:center;color:#c9b48e;font-size:12px;margin:8px 0">难度只影响僵尸血量与数量，天赋/奖励不变</div>' +
+      '<div class="btn green" onclick="UI.pickDiff(0.8,\'简单\')">简单 · 僵尸更少更脆</div>' +
+      '<div class="btn" style="margin-top:8px" onclick="UI.pickDiff(1,\'普通\')">普通 · 标准强度</div>' +
+      '<div class="btn purple" style="margin-top:8px" onclick="UI.pickDiff(1.5,\'困难\')">困难 · 僵尸血量 ×1.5、波次更满</div>' +
+      '<div class="btn wood" style="margin-top:8px" onclick="closeMask()">取消</div>');
+  },
+  pickDiff(mul, name) {
+    S.diffMul = mul;
+    save();
+    closeMask();
+    toast('难度：' + name);
+    go('stage');
+  },
   startStage() { startBattle(selectedStage, false); },
   nextStage() {
     const nx = Math.min(campaign.MAX_STAGE, world.G.stage + 1);
@@ -320,7 +336,7 @@ function refreshStage() {
 function startBattle(stage, endless) {
   syncWorldSave();
   // 本关出口数：1 → 2 → 3 循环（第 1 关单口教学，后面逐步加压）
-  const exitVariant = (stage - 1) % 3;
+  const exitVariant = (stage - 1) % 2;      // 单口 / 双口交替
   world.reset(stage, exitVariant);   // 按目标关卡 + 出口形态初始化
   world.G.stage = stage;
   world.G.speed = 1;
@@ -337,16 +353,19 @@ function startBattle(stage, endless) {
   bankedGold = 0;
   // 开局给足阳光，但植物靠三选一获得
   world.G.sun = Math.max(world.G.sun, 200);
-  world.G.hp = Math.max(world.G.hp, 2600);
+  // 基地血量按出口数给（reset 里算好），这里不再强行抬到固定值
   // 同步已解锁植物到 world
   world.G.ownedPlants = S.ownedPlants || { sun: true, pea: true };
   world.G.plantBoosts = S.plantBoosts || {};
   // 关卡越高，开局送的先手植物越多（关卡是从头开始，靠这个抹平进度差）
-  const starters = Math.min(4, 1 + Math.floor(stage / 2));
+  const laneCount = Math.max(1, world.G.exitCount || 1);
+  const starters = Math.min(6, 2 + Math.floor(stage / 2) + (laneCount - 1));
   const pool = ['pea', 'sun', 'cactus', 'pome', 'eggplant', 'ice', 'lemon', 'torch', 'dragon', 'mouth', 'chili'];
+  // 先给每个出口各一株，剩下的再按「离已有植物最远」补位
   for (let k = 0; k < starters; k++) {
-    const idx = pickHole();
-    if (idx < 0) break;
+    const idx = (k < laneCount) ? holeForLane(k) : pickHole();
+    if (idx < 0) continue;
+    if (world.G.slots[idx].plant) continue;
     world.plantInSlot(idx, pool[(stage * 3 + k) % pool.length], true);
   }
   initialChoosing = true;
@@ -446,6 +465,24 @@ function pickHole() {
   return bestI;
 }
 
+/** 找一个离指定出口最近的空坑（开局先手布阵用） */
+function holeForLane(lane) {
+  const G = world.G;
+  const P = (G.paths && G.paths[lane]) || G.path;
+  let best = -1, bd = 1e9;
+  for (let i = 0; i < G.slots.length; i++) {
+    const s = G.slots[i];
+    if (s.plant) continue;
+    let d = 1e9;
+    for (let t = 0; t < P.total; t += 10) {
+      const p = world.pathPoint(t, lane);
+      d = Math.min(d, Math.hypot(p.x - s.x, p.y - s.dy));
+    }
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
 /** 选中新植物：直接种进土坑；坑满则自动转成强化 */
 function deployPlant(pid) {
   const G = world.G;
@@ -469,7 +506,7 @@ function refreshBattleHUD() {
   const G = world.G;
   $('bStageTag').textContent = mode === 'endless'
     ? ('无尽 第' + G.wave + '波')
-    : ('第' + G.stage + '关 · ' + (G.exitCount || 1) + '口 · 第' + Math.max(1, Math.min(G.waveIdx || 1, G.waveCount || 1)) + '/' + (G.waveCount || 1) + '波');
+    : ('第' + G.stage + '关 · ' + (G.exitCount || 1) + '口 · 第' + Math.max(1, Math.min(G.waveIdx || 1, G.waveCount || 1)) + '/' + (G.waveCount || 1) + '波' + ((G.diffMul && G.diffMul !== 1) ? (G.diffMul > 1 ? ' · 困难' : ' · 简单') : ''));
   $('bProg').style.width = (G.prog * 100) + '%';
   $('bProgTxt').textContent = Math.round(G.prog * 100) + '%';
   $('bRes').innerHTML =
