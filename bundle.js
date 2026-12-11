@@ -320,38 +320,30 @@ const PATH_4 = [
 ];
 
 
-/* 多出口路线：左右两个入口，向下汇到基地 */
-const PATHS_A = [
-  [{ x: 96, y: -60 }, { x: 96, y: 250 }, { x: 210, y: 360 }, { x: 430, y: 430 },
-   { x: 430, y: 690 }, { x: 285, y: 770 }],
-  [{ x: 452, y: -60 }, { x: 452, y: 240 }, { x: 320, y: 340 }, { x: 120, y: 470 },
-   { x: 120, y: 700 }, { x: 285, y: 770 }],
-];
-const PATHS_B = [
-  [{ x: 70, y: -60 }, { x: 70, y: 300 }, { x: 200, y: 420 }, { x: 430, y: 470 },
-   { x: 430, y: 720 }, { x: 280, y: 780 }],
-  [{ x: 470, y: -60 }, { x: 470, y: 280 }, { x: 340, y: 400 }, { x: 150, y: 520 },
-   { x: 150, y: 720 }, { x: 280, y: 780 }],
-  [{ x: 270, y: -60 }, { x: 270, y: 200 }, { x: 380, y: 320 }, { x: 380, y: 560 },
-   { x: 210, y: 640 }, { x: 280, y: 780 }],
-];
 
-
-/* 分叉后再汇合：两条路在中段交叉，绕两个大弯 */
-const PATHS_C = [
-  [{ x: 120, y: -60 }, { x: 120, y: 180 }, { x: 400, y: 260 }, { x: 400, y: 470 },
-   { x: 140, y: 540 }, { x: 140, y: 700 }, { x: 280, y: 780 }],
-  [{ x: 420, y: -60 }, { x: 420, y: 200 }, { x: 150, y: 300 }, { x: 150, y: 500 },
-   { x: 410, y: 580 }, { x: 410, y: 720 }, { x: 280, y: 780 }],
+/* ===== 路线设计原则：留白大、互不贴边、汇合点只有一个 =====
+ * 画布逻辑宽 540，车道中心线之间至少隔 150，边距 >= 60
+ */
+/* 单路：整条路走满全宽的大 S 弯 */
+const PATHS_ONE = [
+  [{ x: 120, y: -60 }, { x: 120, y: 210 }, { x: 420, y: 300 }, { x: 420, y: 540 },
+   { x: 140, y: 620 }, { x: 280, y: 790 }],
 ];
-/* 三段折返 + 三出口，最长的一条绕半场 */
-const PATHS_D = [
-  [{ x: 60, y: -60 }, { x: 60, y: 220 }, { x: 250, y: 300 }, { x: 480, y: 380 },
-   { x: 480, y: 620 }, { x: 240, y: 690 }, { x: 280, y: 780 }],
-  [{ x: 275, y: -60 }, { x: 275, y: 160 }, { x: 430, y: 240 }, { x: 200, y: 360 },
-   { x: 200, y: 600 }, { x: 380, y: 660 }, { x: 280, y: 780 }],
-  [{ x: 490, y: -60 }, { x: 490, y: 200 }, { x: 330, y: 280 }, { x: 90, y: 380 },
-   { x: 90, y: 640 }, { x: 250, y: 700 }, { x: 280, y: 780 }],
+/* 双路：左右各占半场，只在最下方汇合 */
+const PATHS_TWO = [
+  [{ x: 92, y: -60 }, { x: 92, y: 330 }, { x: 200, y: 430 }, { x: 200, y: 650 }, { x: 280, y: 790 }],
+  [{ x: 448, y: -60 }, { x: 448, y: 310 }, { x: 352, y: 420 }, { x: 352, y: 640 }, { x: 280, y: 790 }],
+];
+/* 三路：左/中/右三条平行大弯，互不接触 */
+const PATHS_THREE = [
+  [{ x: 88, y: -60 }, { x: 88, y: 300 }, { x: 175, y: 400 }, { x: 175, y: 660 }, { x: 280, y: 790 }],
+  [{ x: 270, y: -60 }, { x: 270, y: 180 }, { x: 330, y: 280 }, { x: 330, y: 560 }, { x: 300, y: 700 }, { x: 280, y: 790 }],
+  [{ x: 452, y: -60 }, { x: 452, y: 290 }, { x: 390, y: 390 }, { x: 390, y: 650 }, { x: 280, y: 790 }],
+];
+/* 交叉：两条大斜线在中部交叉一次，交叉后各走另一侧 */
+const PATHS_CROSS = [
+  [{ x: 110, y: -60 }, { x: 110, y: 150 }, { x: 420, y: 400 }, { x: 420, y: 640 }, { x: 280, y: 790 }],
+  [{ x: 430, y: -60 }, { x: 430, y: 150 }, { x: 120, y: 400 }, { x: 120, y: 640 }, { x: 280, y: 790 }],
 ];
 
 const MAPS = [
@@ -359,9 +351,9 @@ const MAPS = [
     id: 'mushroom',
     name: '蘑菇林地',
     subtitle: '紫雾弥漫，僵尸从菌菇间涌出',
-    path: PATHS_A[0],
-    paths: PATHS_A,
-    pathW: 108,
+    path: PATHS_TWO[0],
+    paths: PATHS_TWO,
+    pathW: 104,
     slotOffset: 64,
     slotRatios: [0.10, 0.20, 0.31, 0.42, 0.53, 0.64, 0.76, 0.88],
     theme: {
@@ -379,9 +371,9 @@ const MAPS = [
     id: 'frost',
     name: '冰霜峡谷',
     subtitle: '长直冰道，僵尸冲刺更快',
-    path: PATHS_A[1] ? PATHS_A[1] : PATHS_A[0],
-    paths: [PATHS_A[0], PATHS_A[1]],
-    pathW: 104,
+    path: PATHS_TWO[0],
+    paths: PATHS_TWO,
+    pathW: 100,
     slotOffset: 62,
     slotRatios: [0.11, 0.22, 0.34, 0.46, 0.58, 0.70, 0.80, 0.90],
     theme: {
@@ -399,9 +391,9 @@ const MAPS = [
     id: 'lava',
     name: '熔岩洞穴',
     subtitle: '双折返窄道，怪多血厚',
-    path: PATHS_B[0],
-    paths: PATHS_B,
-    pathW: 96,
+    path: PATHS_TWO[0],
+    paths: PATHS_TWO,
+    pathW: 100,
     slotOffset: 66,
     slotRatios: [0.12, 0.24, 0.36, 0.47, 0.58, 0.68, 0.78, 0.89],
     theme: {
@@ -419,8 +411,8 @@ const MAPS = [
     id: 'moon',
     name: '月光庭院',
     subtitle: '蛇形长路，考验布阵',
-    path: PATHS_B[0],
-    paths: [PATHS_B[0], PATHS_B[2]],
+    path: PATHS_TWO[0],
+    paths: PATHS_TWO,
     pathW: 100,
     slotOffset: 64,
     slotRatios: [0.10, 0.21, 0.32, 0.43, 0.54, 0.65, 0.77, 0.88],
@@ -478,16 +470,16 @@ function slotsForLanes(lanes, want) {
 }
 
 const SINGLE = {
-  mushroom: PATH_1, frost: PATH_2, lava: PATH_3, moon: PATH_4,
+  mushroom: PATHS_ONE[0], frost: PATHS_ONE[0], lava: PATHS_ONE[0], moon: PATHS_ONE[0],
 };
 MAPS.forEach(m => {
   const one = SINGLE[m.id] || m.path;
   // 四套路线形态轮换：单路 → 双路 → 三路 → 分叉交叉
   m.pathVariants = [
-    [one],
-    (m.paths && m.paths.length >= 2) ? m.paths.slice(0, 2) : [one, PATHS_A[1]],
-    PATHS_D,
-    PATHS_C,
+    PATHS_ONE,
+    PATHS_TWO,
+    PATHS_THREE,
+    PATHS_CROSS,
   ];
 });
 
@@ -501,7 +493,7 @@ MAPS.forEach(m => {
     slotsForLanes([lp], per).forEach(sl => {
       let ok = true;
       for (let i = 0; i < merged.length; i++) {
-        if (Math.hypot(merged[i].x - sl.x, merged[i].y - sl.y) < 56) { ok = false; break; }
+        if (Math.hypot(merged[i].x - sl.x, merged[i].y - sl.y) < 62) { ok = false; break; }
       }
       if (ok) merged.push(sl);
     });
@@ -2859,7 +2851,9 @@ function createWorld(opts) {
     G.exitCount = srcs.length;
     G.paths = srcs.map(buildOnePath);
     G.path = G.paths[0];
-    G.pathW = map.pathW || 118;
+    // 车道越多路越窄，缝隙留出来放花盆，避免挤在一起
+    const laneN = G.paths.length;
+    G.pathW = Math.max(78, (map.pathW || 118) - (laneN - 1) * 12);
     G.theme = map.theme;
     const lastPts = (map.path || [])[map.path.length - 1] || { x: 280, y: 960 };
     G.home.x = lastPts.x;
@@ -4750,8 +4744,25 @@ function drawOneRoad(ctx, world, VW, VH, N0) {
   ctx.lineCap = 'round';
 
   const th = G.theme || { road: ['#a87070', '#8f5a66', '#7d4a55'], roadEdge: '#281530' };
+  const roadW = G.pathW || W.PATH_W;
+
+  /* 路面下方投影，让路「浮」在地面上，边界更清楚 */
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = roadW + 14;
+  ctx.translate(0, 8);
+  strokeLine();
+  ctx.restore();
+
+  /* 深色描边（界限分明） */
   ctx.strokeStyle = th.roadEdge || '#281530';
-  ctx.lineWidth = (G.pathW || W.PATH_W) + 16;
+  ctx.lineWidth = roadW + 22;
+  strokeLine();
+
+  /* 内侧一圈亮边，路面和草地之间有一道清晰的线 */
+  ctx.strokeStyle = 'rgba(255,255,255,.16)';
+  ctx.lineWidth = roadW + 12;
   strokeLine();
 
   const pg = ctx.createLinearGradient ? ctx.createLinearGradient(0, 0, 0, VH) : null;
@@ -4763,7 +4774,7 @@ function drawOneRoad(ctx, world, VW, VH, N0) {
   } else {
     ctx.strokeStyle = th.road[1];
   }
-  ctx.lineWidth = G.pathW || W.PATH_W;
+  ctx.lineWidth = roadW;
   strokeLine();
 
   ctx.save();
