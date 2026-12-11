@@ -158,6 +158,23 @@ window.UI = {
       '<div class="btn purple" style="margin-top:8px" onclick="UI.pickDiff(1.5,\'困难\')">困难 · 僵尸血量 ×1.5、波次更满</div>' +
       '<div class="btn wood" style="margin-top:8px" onclick="closeMask()">取消</div>');
   },
+  copyManual() {
+    const ta = document.getElementById('mCode');
+    if (!ta) return;
+    ta.select();
+    try { document.execCommand('copy'); toast('已复制，发给对方'); }
+    catch (e) { if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => toast('已复制')); }
+  },
+  manualAnswer() {
+    const ta = document.getElementById('mAns');
+    if (!ta || !ta.value.trim()) return toast('先粘贴对方的应答码');
+    Coop.manualAnswer(ta.value);
+  },
+  manualGuest() {
+    const ta = document.getElementById('mIn');
+    if (!ta || !ta.value.trim()) return toast('先粘贴邀请码');
+    Coop.manualGuest(ta.value);
+  },
   pickDiff(mul, name) {
     S.diffMul = mul;
     save();

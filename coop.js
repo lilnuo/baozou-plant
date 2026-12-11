@@ -58,6 +58,18 @@
     };
   }
 
+  Coop.manual = null;      // { pc, dc }
+  Coop.sendRaw = function (obj) {
+    try {
+      if (Coop.manual && Coop.manual.dc && Coop.manual.dc.readyState === 'open') {
+        Coop.manual.dc.send(JSON.stringify(obj));
+        return true;
+      }
+      if (Coop.conn && Coop.conn.open) { Coop.conn.send(obj); return true; }
+    } catch (e) { Coop.ok = false; }
+    return false;
+  };
+
   window.__coopLog = window.__coopLog || [];
   function log(m) { try { window.__coopLog.push([Date.now() % 100000, m]); if (window.__coopLog.length > 200) window.__coopLog.shift(); } catch (e) {} }
 
@@ -93,7 +105,10 @@
       const t = (e && e.type) || '';
       log('host error:' + t);
       if (t === 'unavailable-id') { toast('房间号被占用，换一个'); Coop.host(true); }
-      else if (t === 'network' || t === 'server-error') { toast('联机服务器连不上，稍后自动重试'); setTimeout(() => Coop.host(false), 3000); }
+      else if (t === 'network' || t === 'server-error') {
+        toast('联机服务器不通，改用「手动连接」');
+        setTimeout(() => { if (!Coop.ok) Coop.openManual(); }, 1200);
+      }
       else toast('联机出错：' + t);
     });
 
@@ -126,9 +141,8 @@
   function startHostHeartbeat() {
     clearInterval(Coop.hbTimer);
     Coop.hbTimer = setInterval(() => {
-      if (Coop.role !== 'host' || !Coop.conn) return;
-      if (!Coop.conn.open) return;
-      try { Coop.conn.send({ type: 'hb', t: Date.now() }); } catch (e) { Coop.ok = false; }
+      if (Coop.role !== 'host') return;
+      Coop.sendRaw({ type: 'hb', t: Date.now() });
     }, HB_MS);
   }
 
@@ -157,7 +171,8 @@
 
   /* 房主每帧调用：10Hz 广播快照（暂停/选天赋时也发，队友才知道状态） */
   Coop.onFrame = function () {
-    if (Coop.role !== 'host' || !Coop.conn || !Coop.conn.open) return;
+    if (Coop.role !== 'host') return;
+    if (!(Coop.conn && Coop.conn.open) && !(Coop.manual && Coop.manual.dc && Coop.manual.dc.readyState === 'open')) return;
     const now = Date.now();
     if (now - Coop.lastSend < 100) return;
     Coop.lastSend = now;
@@ -183,7 +198,7 @@
       plants: plants, zs: zs,
       paused: !!G.choosing, over: !!G.over,
     };
-    try { Coop.conn.send(payload); } catch (e) { Coop.ok = false; }
+    Coop.sendRaw(payload);
   };
 
   /* ================= 队友 ================= */
@@ -239,6 +254,7 @@
         toast('房间 ' + Coop.code + ' 还没开（让房主点「开始战斗」）');
         scheduleRetry();
       } else if (t === 'network' || t === 'server-error' || t === 'disconnected') {
+        if (Coop.retries >= 2) { toast('联机服务器不通，试试「手动连接」'); }
         scheduleRetry();
       }
     });
@@ -316,7 +332,7 @@
 
   Coop.fire = function (x, y) {
     if (Coop.role !== 'guest' || !Coop.ok || !Coop.conn || !Coop.conn.open) return;
-    try { Coop.conn.send({ type: 'shot', x: Math.round(x), y: Math.round(y) }); } catch (e) {}
+    Coop.sendRaw({ type: 'shot', x: Math.round(x), y: Math.round(y) });
     const G = world.G;
     const hx = G.home.x, hy = G.home.y - 70;
     const ang = Math.atan2(y - hy, x - hx);
@@ -337,6 +353,112 @@
     Coop.ok = false; Coop.status = 'idle'; Coop.paused = false;
   };
 
+
+  /* ================= 手动连接（不依赖任何信令服务器） =================
+   * 房主生成「邀请码」→ 队友粘贴 → 队友生成「应答码」→ 房主粘贴 → 连上
+   * 全程只走 WebRTC，同一 WiFi 下的 host candidate 足够
+   */
+  function rtcConfig() {
+    return { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], iceCandidatePoolSize: 2 };
+  }
+  function pack(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))); }
+  function unpack(t) { return JSON.parse(decodeURIComponent(escape(atob(String(t).trim())))); }
+  function waitIce(pc, ms) {
+    return new Promise((res) => {
+      if (pc.iceGatheringState === 'complete') return res();
+      let done = false;
+      const fin = () => { if (!done) { done = true; res(); } };
+      pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') fin(); };
+      pc.onicecandidate = (e) => { if (!e.candidate) fin(); };
+      setTimeout(fin, ms || 2500);
+    });
+  }
+  function bindManualChannel(dc) {
+    dc.onopen = () => {
+      Coop.ok = true;
+      setStatus('online', '已连上（手动通道）');
+      closeMask();
+      if (Coop.role === 'guest') UI.mode('coop', true, true);
+      else toast('队友已连接！');
+    };
+    dc.onmessage = (e) => {
+      Coop.lastRecv = Date.now();
+      let d = null;
+      try { d = JSON.parse(e.data); } catch (x) { return; }
+      if (d.type === 'snap') Coop.applySnapshot(d);
+      else if (d.type === 'hb') Coop.lastRecv = Date.now();
+      else Coop.onHostData(d);
+    };
+    dc.onclose = () => { Coop.ok = false; setStatus('lost', '手动通道断开'); };
+  }
+
+  Coop.manualHost = async function () {
+    Coop.close();
+    Coop.role = 'host';
+    const pc = new RTCPeerConnection(rtcConfig());
+    const dc = pc.createDataChannel('coop', { ordered: true });
+    Coop.manual = { pc: pc, dc: dc };
+    bindManualChannel(dc);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await waitIce(pc, 2500);
+    const code = pack(pc.localDescription);
+    showMask('<div class="st">手动连接 · 第 1 步</div>' +
+      '<div style="font-size:12px;color:#c9b48e;line-height:1.7;margin:6px 0">把下面这段「邀请码」发给队友（微信/隔空投送都行）</div>' +
+      '<textarea id="mCode" readonly style="width:100%;height:90px;font-size:10px;background:#1b120a;color:#ffd76a;border:1px solid #5a3a10;border-radius:10px;padding:6px">' + code + '</textarea>' +
+      '<div class="btn green" style="margin-top:6px" onclick="UI.copyManual()">复制邀请码</div>' +
+      '<div style="font-size:12px;color:#c9b48e;line-height:1.7;margin:10px 0 4px">队友回一段「应答码」后，粘贴到这里：</div>' +
+      '<textarea id="mAns" style="width:100%;height:70px;font-size:10px;background:#1b120a;color:#ffd76a;border:1px solid #5a3a10;border-radius:10px;padding:6px"></textarea>' +
+      '<div class="btn" style="margin-top:6px" onclick="UI.manualAnswer()">完成连接</div>');
+    setStatus('connecting', '等待队友的应答码');
+  };
+
+  Coop.manualAnswer = async function (txt) {
+    if (!Coop.manual) return toast('先创建邀请码');
+    try {
+      const desc = unpack(txt);
+      await Coop.manual.pc.setRemoteDescription(new RTCSessionDescription(desc));
+      toast('已收到应答码，正在握手…');
+    } catch (e) { toast('应答码不对，检查有没有复制全'); }
+  };
+
+  Coop.manualGuest = async function (hostCode) {
+    Coop.close();
+    Coop.role = 'guest';
+    const pc = new RTCPeerConnection(rtcConfig());
+    Coop.manual = { pc: pc, dc: null };
+    pc.ondatachannel = (e) => { Coop.manual.dc = e.channel; bindManualChannel(e.channel); };
+    try {
+      await pc.setRemoteDescription(new RTCSessionDescription(unpack(hostCode)));
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await waitIce(pc, 2500);
+    } catch (e) { return toast('邀请码不对，检查有没有复制全'); }
+    const out = pack(pc.localDescription);
+    showMask('<div class="st">手动连接 · 第 2 步</div>' +
+      '<div style="font-size:12px;color:#c9b48e;line-height:1.7;margin:6px 0">把这段「应答码」发回给房主</div>' +
+      '<textarea id="mCode" readonly style="width:100%;height:110px;font-size:10px;background:#1b120a;color:#ffd76a;border:1px solid #5a3a10;border-radius:10px;padding:6px">' + out + '</textarea>' +
+      '<div class="btn green" style="margin-top:6px" onclick="UI.copyManual()">复制应答码</div>' +
+      '<div style="text-align:center;font-size:11px;color:#b79a6c;margin-top:8px">房主粘贴后会自动连上</div>');
+    setStatus('connecting', '等待房主确认');
+  };
+
+  Coop.openManual = function () {
+    showMask('<div class="st">手动连接</div>' +
+      '<div style="text-align:center;color:#c9b48e;font-size:12px;line-height:1.8;margin:8px 0">' +
+      '不依赖任何服务器：两台设备各粘贴一段连接码即可<br>（房间号连不上时用这个）</div>' +
+      '<div class="btn green" onclick="Coop.manualHost()">我是房主 · 生成邀请码</div>' +
+      '<div class="btn" style="margin-top:8px" onclick="Coop.askManualGuest()">我是队友 · 粘贴邀请码</div>' +
+      '<div class="btn wood" style="margin-top:8px" onclick="closeMask()">返回</div>');
+  };
+
+  Coop.askManualGuest = function () {
+    showMask('<div class="st">粘贴邀请码</div>' +
+      '<textarea id="mIn" style="width:100%;height:110px;font-size:10px;background:#1b120a;color:#ffd76a;border:1px solid #5a3a10;border-radius:10px;padding:6px"></textarea>' +
+      '<div class="btn green" style="margin-top:6px" onclick="UI.manualGuest()">生成应答码</div>' +
+      '<div class="btn wood" onclick="Coop.openManual()">返回</div>');
+  };
+
   /* ================= 弹层 ================= */
   Coop.openPanel = function () {
     showMask('<div class="st">双人联机</div>' +
@@ -344,6 +466,7 @@
       '两个人守同一个基地：房主布阵、队友点屏幕补枪<br>掉线会自动重连</div>' +
       '<div class="btn green" onclick="Coop.host()">创建房间（我做房主）</div>' +
       '<div class="btn" style="margin-top:8px" onclick="Coop.askJoin()">加入房间（我是队友）</div>' +
+      '<div class="btn wood" style="margin-top:8px" onclick="Coop.openManual()">手动连接（服务器不通时用）</div>' +
       '<div class="btn wood" style="margin-top:8px" onclick="closeMask()">取消</div>');
   };
 
