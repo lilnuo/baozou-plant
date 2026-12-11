@@ -61,6 +61,7 @@ let lastTs = 0;
 let rafId = null;
 let initialChoosing = false;   // 开局三选一进行中（避免被主循环当成升级弹窗）
 let coopGuest = false;         // 双人模式队友端：只渲染房主快照，不跑本地模拟
+let towerSel = null;           // 正在查看的塔位（升级/出售面板）
 let canvas = $('gameCv');
 let ctx = canvas.getContext('2d');
 let scale = 1;
@@ -148,6 +149,36 @@ window.UI = {
     S.diamonds -= cost; S.keys += n; save(); toast('获得 🔑' + n); refreshGacha(); refreshRes();
   },
   draw(mode_, kind) { doDraw(mode_, kind); },
+  callWave() {
+    if (!world.callNextWave()) return toast('这一波还没打完，稍等');
+  },
+  towerPanel(i) {
+    const slot = world.G.slots[i];
+    const p = slot && slot.plant;
+    if (!p) return;
+    towerSel = i;
+    const cost = world.upgradeCost(i);
+    const lv = p.lv || 1;
+    const gold = Math.floor(world.G.gold);
+    showMask('<div class="st">' + p.def.emoji + ' ' + p.def.name + ' Lv' + lv + '</div>' +
+      '<div style="text-align:center;color:#c9b48e;font-size:12px;line-height:1.8;margin:8px 0">' +
+      '伤害 ×' + (p.dmgMul || 1).toFixed(2) + ' · 射程 ×' + (p.rangeMul || 1).toFixed(2) + ' · 攻速 ×' + (p.rateMul || 1).toFixed(2) +
+      '<br>当前金币 🪙' + gold + '</div>' +
+      '<div class="btn green" onclick="UI.upTower()">' + (cost > 0 ? ('升级 Lv' + (lv + 1) + ' · 🪙' + cost) : '已满级') + '</div>' +
+      '<div class="btn wood" style="margin-top:8px" onclick="UI.sellTower()">卖出 · 返还 🪙' + Math.round((p.invested || 0) * 0.7) + '</div>' +
+      '<div class="btn wood" style="margin-top:8px" onclick="closeMask()">关闭</div>');
+  },
+  upTower() {
+    if (towerSel == null) return;
+    const r = world.upgradePlant(towerSel);
+    if (!r.ok) { toast(r.reason); return; }
+    closeMask(); refreshBattleHUD();
+  },
+  sellTower() {
+    if (towerSel == null) return;
+    world.sellPlant(towerSel);
+    towerSel = null; closeMask(); refreshBattleHUD();
+  },
   reroll() {
     if (!world.refreshChoices()) return toast('本关刷新次数已用完');
     showChoose(false);
@@ -386,13 +417,17 @@ function deployPlant(pid) {
 /* ============ 战斗 HUD ============ */
 function refreshBattleHUD() {
   const G = world.G;
-  $('bStageTag').textContent = mode === 'endless' ? ('无尽 第' + G.wave + '波') : ('第' + G.stage + '关');
+  $('bStageTag').textContent = mode === 'endless'
+    ? ('无尽 第' + G.wave + '波')
+    : ('第' + G.stage + '关 · 第' + Math.max(1, Math.min(G.waveIdx || 1, G.waveCount || 1)) + '/' + (G.waveCount || 1) + '波');
   $('bProg').style.width = (G.prog * 100) + '%';
   $('bProgTxt').textContent = Math.round(G.prog * 100) + '%';
   $('bRes').innerHTML =
     '<span class="chip">🪙 <b>' + fmt(G.gold) + '</b></span>' +
+    '<span class="chip">🌊 <b>' + Math.max(1, Math.min(G.waveIdx || 1, G.waveCount || 1)) + '/' + (G.waveCount || 1) + '</b></span>' +
     '<span class="chip">☀ <b>' + fmt(G.sun) + '</b></span>' +
-    '<span class="chip">🧟 <b>' + G.kills + '</b></span>';
+    '<span class="chip">🧟 <b>' + G.kills + '</b></span>' +
+    ((G.combo || 0) >= 3 ? '<span class="chip" style="border-color:#ff9a2b;color:#ffd24d">🔥 <b>' + G.combo + '</b> 连杀</span>' : '');
   $('bLv').textContent = 'Lv' + G.level;
   $('bExp').style.width = Math.min(100, (G.exp / G.expNext) * 100) + '%';
   $('bExpTxt').textContent = Math.round(G.exp) + '/' + G.expNext;
@@ -766,17 +801,16 @@ function onCanvasTap(e) {
     if (!world.G.pendingPlant) refreshBattleHUD();
     return;
   }
-  // 点坑位：看看这里种了什么
-  let hit = null, bd = 46;
-  world.G.slots.forEach(s => {
+  // 点坑位：有植物就开塔位面板（升级/卖出），空坑给提示
+  let hit = null, bd = 46, hitIdx = -1;
+  world.G.slots.forEach((s, i) => {
     const d = Math.hypot(pt.x - s.x, pt.y - s.dy);
-    if (d < bd) { bd = d; hit = s; }
+    if (d < bd) { bd = d; hit = s; hitIdx = i; }
   });
   if (hit && hit.plant) {
-    const p = hit.plant;
-    toast(p.def.emoji + ' ' + p.def.name + ' · 伤害×' + p.dmgMul.toFixed(2) + ' · 射程×' + p.rangeMul.toFixed(2));
+    UI.towerPanel(hitIdx);
   } else if (hit) {
-    toast('空土坑：升级三选一选到植物会自动种进来');
+    toast('空土坑：升级三选一选到植物后点这里种下');
   }
 }
 canvas.addEventListener('mousedown', onCanvasTap);

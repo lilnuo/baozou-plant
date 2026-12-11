@@ -2567,12 +2567,31 @@ const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 function stageConfig(stage) {
   return {
     // 一关的怪量：足够把玩家推到 15 级以上（每次升级三选一）
-    total: 72 + stage * 8,
+    total: 150 + stage * 25,
     hpMul: 1.2 + (stage - 1) * 0.05,
     spdMul: 1.10 + (stage - 1) * 0.05,
     wave: Math.min(16, 4 + Math.floor(stage / 2)),
     interval: Math.max(0.18, 0.55 - stage * 0.03),
   };
+}
+
+/** 波次计划：每波多少只怪，末尾几波最猛（塔防节奏） */
+function buildWavePlan(total, stage) {
+  const plan = [];
+  let left = total;
+  let i = 0;
+  while (left > 0) {
+    const ratio = i / Math.max(1, Math.ceil(total / 12));
+    let n = Math.round(6 + ratio * 10 + (stage - 1) * 0.4);
+    n = Math.max(4, Math.min(18, n));
+    n = Math.min(n, left);
+    plan.push(n);
+    left -= n;
+    i++;
+  }
+  // 最后一波翻倍（BOSS 波）
+  if (plan.length) plan[plan.length - 1] += Math.min(left, 10);
+  return plan;
 }
 
 /** 升到下一级需要的积分（刻意为「一关 15+ 次天赋」设计） */
@@ -2619,6 +2638,10 @@ function createWorld(opts) {
     toSpawn: 0,
     spawnT: 0,
     spawned: 0,
+    waveIdx: 0,
+    combo: 0,
+    comboT: 0,
+    bestCombo: 0,
     leaked: 0,
     oneStage: false,
     win: false,
@@ -2815,6 +2838,12 @@ function createWorld(opts) {
     G.spawned = 0;
     G.toSpawn = cfg.total;
     G.spawnT = 1.2;
+    G.waveIdx = 0;
+    G.wavePlan = buildWavePlan(cfg.total, G.stage);
+    G.waveCount = G.wavePlan.length;
+    G.combo = 0;
+    G.comboT = 0;
+    G.bestCombo = 0;
     G.waveTotal = cfg.wave;
     buildPath();
   }
@@ -2966,6 +2995,8 @@ function createWorld(opts) {
       bob: rnd(0, 6.28),
       fire: 0,
       kick: 0,
+      lv: 1,
+      invested: free ? 0 : def.cost,
       dmgMul: (1 + st * 0.4) * bm.dmg,
       rangeMul: bm.range,
       rateMul: bm.rate,
@@ -2973,6 +3004,62 @@ function createWorld(opts) {
     burstAt(slot.x, slot.dy - 16, '#b6ff8f', 12);
     G.rings.push({ x: slot.x, y: slot.dy, r: 0, max: 34, life: 0.3, t: 0, color: '#b6ff8f', alive: true });
     return true;
+  }
+
+  /** 塔位升级花费（花金币，最高 3 级） */
+  function upgradeCost(slotIndex) {
+    const p = G.slots[slotIndex] && G.slots[slotIndex].plant;
+    if (!p) return -1;
+    if ((p.lv || 1) >= 3) return -1;
+    return Math.round(45 * Math.pow(1.75, (p.lv || 1) - 1) * (1 + G.stage * 0.15));
+  }
+
+  /** 升级塔位：伤害/射程/攻速一起涨 */
+  function upgradePlant(slotIndex) {
+    const p = G.slots[slotIndex] && G.slots[slotIndex].plant;
+    if (!p) return { ok: false, reason: '这里没有植物' };
+    const lv = p.lv || 1;
+    if (lv >= 3) return { ok: false, reason: '已经满级' };
+    const cost = upgradeCost(slotIndex);
+    if (G.gold < cost) return { ok: false, reason: '金币不足（需要 🪙' + cost + '）' };
+    G.gold -= cost;
+    p.invested = (p.invested || 0) + cost;
+    p.lv = lv + 1;
+    p.dmgMul = (p.dmgMul || 1) * 1.35;
+    p.rangeMul = (p.rangeMul || 1) * 1.12;
+    p.rateMul = (p.rateMul || 1) * 0.88;
+    p.hpMax = (p.hpMax || 100) * 1.25;
+    p.hp = p.hpMax;
+    G.rings.push({ x: G.slots[slotIndex].x, y: G.slots[slotIndex].dy - 12, r: 6, max: 34, life: 0.35, t: 0, color: '#ffd24d', alive: true });
+    if (G.onToast) G.onToast(p.def.name + ' 升到 Lv' + p.lv);
+    return { ok: true, lv: p.lv };
+  }
+
+  /** 卖掉塔位，返还 70% 投入 */
+  function sellPlant(slotIndex) {
+    const slot = G.slots[slotIndex];
+    const p = slot && slot.plant;
+    if (!p) return { ok: false, reason: '这里没有植物' };
+    const refund = Math.round((p.invested || 0) * 0.7);
+    G.gold += refund;
+    slot.plant = null;
+    if (G.selected === p.id) G.selected = null;
+    burstAt(slot.x, slot.dy - 16, '#ffd24d', 10);
+    if (G.onToast) G.onToast('卖出，返还 🪙' + refund);
+    return { ok: true, refund: refund };
+  }
+
+  /** 提前召唤下一波（塔防的「提前出兵」），给一点金币奖励 */
+  function callNextWave() {
+    if (G.toSpawn <= 0) return false;
+    if (G.spawnT > 0.4) {
+      const bonus = 12 + G.stage * 4;
+      G.gold += bonus;
+      G.spawnT = 0;
+      if (G.onToast) G.onToast('提前召唤：+' + bonus + ' 金币');
+      return true;
+    }
+    return false;
   }
 
   /** 升级三选一：把植物直接种进指定土坑（free=true 不消耗阳光） */
@@ -3142,6 +3229,9 @@ function createWorld(opts) {
     G.gold += Math.round(z.def.gold * (1 + heroBonus().gold));
     G.sun += z.def.boss ? 60 : 5;
     G.exp += z.def.boss ? 6 : (z.def.hp >= 150 ? 2 : 1);
+    G.combo = (G.combo || 0) + 1;
+    G.comboT = 2.6;
+    if (G.combo > (G.bestCombo || 0)) G.bestCombo = G.combo;
     burstAtZ(z, z.def.boss ? 40 : 12);
     if (G.exp >= G.expNext) levelUp();
   }
@@ -3231,31 +3321,30 @@ function createWorld(opts) {
       if (G.cds[id] > 0) G.cds[id] = Math.max(0, G.cds[id] - dt);
     }
 
-    /* 刷怪 */
+    /* 刷怪：一波一波成潮涌进来（割草爽感） */
     if (G.toSpawn > 0) {
       G.spawnT -= dt;
       if (G.spawnT <= 0) {
-        // 波次：每 10 只来一波 3 连刷，每 25 只混一个 BOSS
-        const idxSpawn = G.spawned;
-        if (idxSpawn > 0 && idxSpawn % 40 === 0 && G.stage >= 3) {
-          spawnZombie('g', -20);
-          G.toSpawn--;
-        } else if (idxSpawn > 0 && idxSpawn % 12 === 0) {
-          for (let b = 0; b < 3 && G.toSpawn > 0; b++) {
-            spawnZombie(pickZombieType(), -b * 14);
-            G.toSpawn--;
-          }
-        } else {
-          spawnZombie(pickZombieType());
+        const plan = G.wavePlan || [];
+        const perWave = plan[G.waveIdx] || 6;
+        G.waveIdx++;
+        const isLast = G.waveIdx >= (G.waveCount || plan.length || 1);
+        let left = Math.min(perWave, G.toSpawn);
+        for (let b = 0; b < left; b++) {
+          spawnZombie(pickZombieType(), -rnd(0, 60));
           G.toSpawn--;
         }
-        // 刷卡节奏：开局慢（给玩家发育时间），后段越来越密
-        const cfgS = stageConfig(G.stage);
-        const rs = clamp(G.spawned / Math.max(1, cfgS.total), 0, 1);
-        const pace = 2.0 - 1.65 * rs;     // 前段 2.0×间隔，末段 0.35×间隔
-        G.spawnT = Math.max(0.12, cfgS.interval * pace * rnd(0.85, 1.15));
+        // 最后一波必带 BOSS
+        if (isLast && G.toSpawn > 0) { spawnZombie('g', -30); G.toSpawn--; }
+        else if (G.stage >= 4 && G.waveIdx % 5 === 0 && G.toSpawn > 0) { spawnZombie('g', -30); G.toSpawn--; }
+        // 波间隔：塔防节奏，波与波之间有几秒喘息
+        const rs = clamp(G.spawned / Math.max(1, stageConfig(G.stage).total), 0, 1);
+        G.spawnT = Math.max(2.0, 5.5 - 3.0 * rs) * rnd(0.9, 1.1);
       }
     }
+
+    /* 连杀计时 */
+    if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
 
     /* 英雄自动开火 */
     G.heroFireT -= dt;
@@ -3882,6 +3971,10 @@ function createWorld(opts) {
     doPlant: doPlant,
     applyAbility: applyAbility,
     plantInSlot: plantInSlot,
+    callNextWave: callNextWave,
+    upgradePlant: upgradePlant,
+    sellPlant: sellPlant,
+    upgradeCost: upgradeCost,
     applyBoostToPlanted: applyBoostToPlanted,
     refreshChoices: refreshChoices,
     spawnZombie: spawnZombie,
