@@ -298,7 +298,9 @@ function refreshStage() {
 /* ============ 开始战斗 ============ */
 function startBattle(stage, endless) {
   syncWorldSave();
-  world.reset(stage);            // 直接按目标关卡初始化（刷怪总数/难度按关卡走）
+  // 本关出口数：1 → 2 → 3 循环（第 1 关单口教学，后面逐步加压）
+  const exitVariant = (stage - 1) % 3;
+  world.reset(stage, exitVariant);   // 按目标关卡 + 出口形态初始化
   world.G.stage = stage;
   world.G.speed = 1;
   if (endless) {
@@ -340,7 +342,9 @@ function startBattle(stage, endless) {
     world.G.choices = window.MOD.rogue.rollChoices(world.G.ownedPlants, world.G.plantBoosts, Math.random, 'initial');
     showChoose(true);
   }, 80);
-  toast(endless ? '无尽模式：开始！' : ('第 ' + stage + ' 关：' + campaign.stageById(stage).name));
+  toast(endless
+    ? '无尽模式：开始！'
+    : ('第 ' + stage + ' 关：' + campaign.stageById(stage).name + ' · ' + (world.G.exitCount || 1) + ' 个出口'));
 }
 
 function fitCanvas() {
@@ -442,7 +446,7 @@ function refreshBattleHUD() {
   const G = world.G;
   $('bStageTag').textContent = mode === 'endless'
     ? ('无尽 第' + G.wave + '波')
-    : ('第' + G.stage + '关 · 第' + Math.max(1, Math.min(G.waveIdx || 1, G.waveCount || 1)) + '/' + (G.waveCount || 1) + '波');
+    : ('第' + G.stage + '关 · ' + (G.exitCount || 1) + '口 · 第' + Math.max(1, Math.min(G.waveIdx || 1, G.waveCount || 1)) + '/' + (G.waveCount || 1) + '波');
   $('bProg').style.width = (G.prog * 100) + '%';
   $('bProgTxt').textContent = Math.round(G.prog * 100) + '%';
   $('bRes').innerHTML =

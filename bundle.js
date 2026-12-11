@@ -459,6 +459,18 @@ function slotsForLanes(lanes, want) {
   return out;
 }
 
+const SINGLE = {
+  mushroom: PATH_1, frost: PATH_2, lava: PATH_3, moon: PATH_4,
+};
+MAPS.forEach(m => {
+  const one = SINGLE[m.id] || m.path;
+  m.pathVariants = [
+    [one],                       // 1 个出口
+    (m.paths && m.paths.length >= 2) ? m.paths.slice(0, 2) : [one, PATHS_A[1]],   // 2 个出口
+    (m.paths && m.paths.length >= 3) ? m.paths.slice(0, 3) : PATHS_B,             // 3 个出口
+  ];
+});
+
 MAPS.forEach(m => {
   const lanes = (m.paths && m.paths.length) ? m.paths : [m.path];
   const want = lanes.length === 1 ? 8 : (lanes.length === 2 ? 12 : 15);
@@ -481,7 +493,7 @@ function getMap(index) {
   return MAPS[((index % MAPS.length) + MAPS.length) % MAPS.length];
 }
 
-window.MOD['maps'] = { MAPS: MAPS, getMap: getMap, genSlots: genSlots, autoSlots: autoSlots };
+window.MOD['maps'] = { MAPS: MAPS, getMap: getMap, genSlots: genSlots, autoSlots: autoSlots, slotsForLanes: slotsForLanes };
 
 })();
 
@@ -2751,6 +2763,8 @@ function createWorld(opts) {
     slots: [],
     path: [],
     paths: [],
+    exitVariant: 0,
+    exitCount: 1,
     home: { x: 280, y: 890 },
     onLevelUp: null,
     onGameOver: null,
@@ -2804,11 +2818,20 @@ function createWorld(opts) {
     return out;
   }
 
+  function laneSources() {
+    const map = currentMap();
+    const variants = map.pathVariants && map.pathVariants.length ? map.pathVariants : [(map.paths && map.paths.length ? map.paths : [map.path])];
+    const vi = clamp(G.exitVariant || 0, 0, variants.length - 1);
+    const srcs = variants[vi] && variants[vi].length ? variants[vi] : [map.path];
+    return srcs;
+  }
+
   function buildPath() {
     const k = G.VH / 960;
     const map = currentMap();
-    // 多出口：map.paths 有几条就是几个入口，全部汇到基地
-    const srcs = (map.paths && map.paths.length) ? map.paths : [map.path];
+    // 多出口：本关用哪一套出口形态（1/2/3 个入口），全部汇到基地
+    const srcs = laneSources();
+    G.exitCount = srcs.length;
     G.paths = srcs.map(buildOnePath);
     G.path = G.paths[0];
     G.pathW = map.pathW || 118;
@@ -2851,10 +2874,13 @@ function createWorld(opts) {
   }
 
   function initSlots() {
-    const map = currentMap();
+    const lanes = laneSources();
+    const want = lanes.length === 1 ? 9 : (lanes.length === 2 ? 12 : 15);
+    const gen = (MAPS_MOD.slotsForLanes ? MAPS_MOD.slotsForLanes(lanes, want) : []);
+    const list = gen.length ? gen : (currentMap().slots || []);
     G.slots = [];
-    for (let i = 0; i < map.slots.length; i++) {
-      const b = map.slots[i];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
       G.slots.push({ x: b.x, y: b.y, dy: b.y, i: i, plant: null, pulse: 0, free: false });
     }
   }
@@ -2875,8 +2901,9 @@ function createWorld(opts) {
   function getMaps() { return MAPS_MOD.MAPS; }
 
   /* ---------- 流程 ---------- */
-  function reset(startStage) {
+  function reset(startStage, exitVariant) {
     G.stage = startStage || 1;
+    if (exitVariant != null) G.exitVariant = exitVariant;
     G.wave = 1;
     G.waveTotal = 6;
     G.zombies = [];
@@ -4617,6 +4644,32 @@ function drawRoad(ctx, world, VW, VH) {
   const G = world.G;
   const lanes = (G.paths && G.paths.length) ? G.paths : [G.path];
   for (let li = 0; li < lanes.length; li++) drawOneRoad(ctx, world, VW, VH, lanes[li]);
+  // 入口标记：每个出口画一个向下箭头 + 编号
+  for (let li2 = 0; li2 < lanes.length; li2++) {
+    // 取样到第一个可见点，避免箭头飞出屏幕
+    // 取样到第一个可见点（避开顶部 HUD），避免箭头被挡住或飞出屏幕
+    let d0 = 60;
+    while (d0 < lanes[li2].total * 0.35) {
+      const q = world.pathPoint(d0, li2);
+      if (q.y > 165) break;
+      d0 += 20;
+    }
+    const p0 = world.pathPoint(Math.min(d0, lanes[li2].total * 0.35), li2);
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = 'rgba(255,90,90,.85)';
+    ctx.beginPath();
+    ctx.moveTo(p0.x, (p0.y || 0) + 22);
+    ctx.lineTo(p0.x - 13, (p0.y || 0) + 2);
+    ctx.lineTo(p0.x + 13, (p0.y || 0) + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('出口' + (li2 + 1), p0.x, (p0.y || 0) + 40);
+    ctx.restore();
+  }
 }
 
 function drawOneRoad(ctx, world, VW, VH, N0) {
