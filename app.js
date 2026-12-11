@@ -521,6 +521,27 @@ function refreshBattleHUD() {
   $('bHp').textContent = Math.max(0, Math.round(G.hp));
 }
 
+/* ============ 双人状态提示 ============ */
+window.CoopUI = {
+  status(st) {
+    const el = $('coopBadge');
+    if (!el) return;
+    const map = {
+      connecting: ['连接中…', '#ffd24d'],
+      paused: ['房主正在选择天赋…', '#8fd6ff'],
+      online: ['已连接 · 点屏幕补枪', '#a6e83f'],
+      lost: ['掉线重连中…', '#ff8a8a'],
+      idle: ['', ''],
+    };
+    const m = map[st] || map.idle;
+    if (!m[0]) { el.style.display = 'none'; return; }
+    el.textContent = m[0];
+    el.style.color = m[1];
+    el.style.borderColor = m[1];
+    el.style.display = 'block';
+  },
+};
+
 /* ============ 主循环 ============ */
 function stopLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = null; }
 function loop(ts) {
@@ -542,6 +563,9 @@ function loop(ts) {
     }
   }
   if (window.Coop) Coop.onFrame();          // 房主：10Hz 广播战场快照
+  if (coopGuest && window.CoopUI) {
+    if (window.Coop && Coop.paused) CoopUI.status('paused');
+  }
   try { render.draw(ctx, world); } catch (e) { console.error(e); }
   refreshBattleHUD();
   buildDock();

@@ -1,22 +1,33 @@
-/* 暴走植物园 · 局域网/跨网双人联机（WebRTC P2P，房间号配对）
+/* 暴走植物园 · 双人联机（WebRTC P2P，房间号配对）
  *
- * 结构：
- *   房主(host)：真正跑战斗模拟，10Hz 广播快照
- *   队友(guest)：只渲染快照，点屏幕发射「队友弹」，把射击请求发给房主
- *
- * 依赖：peerjs（按需从 CDN 加载，加载失败则提示并退回单机）
+ * 稳定性的几层保障：
+ *   1) 心跳：房主每 2 秒发一次心跳，队友 6 秒收不到就判定掉线
+ *   2) 自动重连：队友侧断线后按 1.5s / 3s / 5s 退避重连，最多 8 次
+ *   3) 房主侧保活：检测 dataChannel 关闭后立刻提示，并允许新队友接入
+ *   4) 快照带 paused 状态：房主在选天赋时队友能看到「房主正在选择」
+ *   5) 所有发送都做 try/catch，断线时不会再抛异常打断主循环
  */
 (function () {
   const CDN = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
   const PREFIX = 'bzplant-';
+  const HB_MS = 2000;          // 房主心跳间隔
+  const LOST_MS = 6000;        // 队友判定掉线
+  const MAX_RETRY = 8;
+
   const Coop = {
-    role: null,        // 'host' | 'guest' | null
-    peer: null,        // host 的 Peer
+    role: null,          // 'host' | 'guest' | null
+    peer: null,
     conn: null,
     code: null,
-    lastSend: 0,
-    lastRecv: 0,
     ok: false,
+    status: 'idle',      // idle | connecting | online | lost
+    lastRecv: 0,
+    lastSend: 0,
+    retries: 0,
+    hbTimer: null,
+    retryTimer: null,
+    watchdog: null,
+    guests: 0,
   };
   window.Coop = Coop;
 
@@ -31,46 +42,99 @@
     });
   }
 
-  function rndCode() {
-    return String(Math.floor(1000 + Math.random() * 9000));
+  function rndCode() { return String(Math.floor(1000 + Math.random() * 9000)); }
+
+  function peerOpts() {
+    return {
+      debug: 0,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:global.stun.twilio.com:3478' },
+        ],
+        iceCandidatePoolSize: 4,
+      },
+    };
   }
 
-  /* ---------------- 房主 ---------------- */
-  Coop.host = async function () {
-    if (Coop.role) return;
-    const code = (window.__coopCode || rndCode());
+  window.__coopLog = window.__coopLog || [];
+  function log(m) { try { window.__coopLog.push([Date.now() % 100000, m]); if (window.__coopLog.length > 200) window.__coopLog.shift(); } catch (e) {} }
+
+  function setStatus(s, msg) {
+    log('status:' + s + (msg ? (' ' + msg) : ''));
+    Coop.status = s;
+    if (msg && window.toast) toast(msg);
+    if (window.CoopUI) CoopUI.status(s);
+  }
+
+  /* ================= 房主 ================= */
+  Coop.host = async function (forceNew) {
+    Coop.close();
+    const code = forceNew ? rndCode() : (window.__coopCode || rndCode());
     Coop.code = code;
-    try {
-      await loadPeer();
-    } catch (e) {
-      toast('联机组件不可用，先用单机吧');
-      return;
-    }
+    try { await loadPeer(); } catch (e) { toast('联机组件不可用，先用单机吧'); return; }
+
     closeMask();
     showMask('<div class="st">房间已创建</div>' +
       '<div style="text-align:center;font-size:34px;font-weight:900;color:#a6e83f;letter-spacing:8px;margin:10px 0">' + code + '</div>' +
-      '<div style="text-align:center;color:#c9b48e;font-size:12px;line-height:1.8">另一台设备打开同一个网址 → 双人 → 加入房间 → 输入这个号码<br>两台设备在同一 WiFi 下会直连</div>' +
+      '<div id="coopWaitTip" style="text-align:center;color:#c9b48e;font-size:12px;line-height:1.8">' +
+      '另一台设备打开同一网址 → 双人 → 加入房间 → 输入这个号码<br>两台设备在同一 WiFi 下会直连<br><span style="color:#ffd24d">等待队友连接…</span></div>' +
       '<div class="btn green" style="margin-top:10px" onclick="UI.coopStart()">开始战斗（可先单人开打）</div>' +
       '<div class="btn wood" onclick="Coop.close();closeMask();UI.go(\'lobby\')">取消</div>');
 
-    const p = new Peer(PREFIX + code, { debug: 0 });
+    const p = new Peer(PREFIX + code, peerOpts());
     Coop.peer = p;
-    p.on('open', () => { Coop.role = 'host'; toast('房间 ' + code + ' 已开启，等待队友'); });
-    p.on('connection', (c) => {
-      Coop.conn = c;
-      c.on('open', () => { Coop.ok = true; toast('队友已连接！一起打'); });
-      c.on('data', (d) => Coop.onHostData(d));
-      c.on('close', () => { Coop.ok = false; toast('队友断开了'); });
-    });
+    Coop.role = 'host';
+    Coop.status = 'connecting';
+
+    p.on('open', () => { log('host peer open'); toast('房间 ' + code + ' 已开启，等待队友'); });
     p.on('error', (e) => {
-      if (e && e.type === 'unavailable-id') { toast('房间号被占用，换一个'); Coop.close(); }
-      else toast('联机出错：' + (e && e.type ? e.type : ''));
+      const t = (e && e.type) || '';
+      log('host error:' + t);
+      if (t === 'unavailable-id') { toast('房间号被占用，换一个'); Coop.host(true); }
+      else if (t === 'network' || t === 'server-error') { toast('联机服务器连不上，稍后自动重试'); setTimeout(() => Coop.host(false), 3000); }
+      else toast('联机出错：' + t);
+    });
+
+    startHostHeartbeat();
+
+    p.on('connection', (c) => {
+      if (Coop.conn && Coop.conn.open) {
+        // 已有队友：踢掉旧的，接受新的（避免幽灵连接占位）
+        try { Coop.conn.close(); } catch (x) {}
+      }
+      Coop.conn = c;
+      Coop.guests++;
+      c.on('open', () => {
+        Coop.ok = true;
+        setStatus('online', '队友已连接！一起打');
+        const tip = document.getElementById('coopWaitTip');
+        if (tip) tip.innerHTML = '<span style="color:#a6e83f">队友已连接 ✔</span>';
+      });
+      c.on('data', (d) => Coop.onHostData(d));
+      c.on('close', () => {
+        Coop.ok = false;
+        setStatus('lost', '队友断开了（等他重连）');
+        const tip = document.getElementById('coopWaitTip');
+        if (tip) tip.innerHTML = '<span style="color:#ff8a8a">队友断开，等待重连…</span>';
+      });
+      c.on('error', () => { Coop.ok = false; });
     });
   };
 
+  function startHostHeartbeat() {
+    clearInterval(Coop.hbTimer);
+    Coop.hbTimer = setInterval(() => {
+      if (Coop.role !== 'host' || !Coop.conn) return;
+      if (!Coop.conn.open) return;
+      try { Coop.conn.send({ type: 'hb', t: Date.now() }); } catch (e) { Coop.ok = false; }
+    }, HB_MS);
+  }
+
   Coop.coopStart = function () {
     closeMask();
-    UI.mode('coop', true);       // app.js 里 coop 模式 = 单机战斗 + 开广播
+    UI.mode('coop', true);
   };
 
   Coop.onHostData = function (d) {
@@ -91,9 +155,9 @@
     }
   };
 
-  /* 房主每帧调用：10Hz 广播快照 */
+  /* 房主每帧调用：10Hz 广播快照（暂停/选天赋时也发，队友才知道状态） */
   Coop.onFrame = function () {
-    if (Coop.role !== 'host' || !Coop.ok || !Coop.conn) return;
+    if (Coop.role !== 'host' || !Coop.conn || !Coop.conn.open) return;
     const now = Date.now();
     if (now - Coop.lastSend < 100) return;
     Coop.lastSend = now;
@@ -101,80 +165,135 @@
     const plants = [];
     for (let i = 0; i < G.slots.length; i++) {
       const p = G.slots[i].plant;
-      if (p) plants.push([i, p.id, +(p.angle || 0).toFixed(2), p.star || 0]);
+      if (p) plants.push([i, p.id, +(p.angle || 0).toFixed(2), p.star || 0, p.lv || 1]);
     }
     const zs = [];
     for (let i = 0; i < G.zombies.length; i++) {
       const z = G.zombies[i];
       if (!z.alive) continue;
-      zs.push([z.id, Math.round(z.d), Math.round(z.hp), Math.round(z.hpMax), z.def.id, +(z.scale || 1).toFixed(2)]);
+      zs.push([Math.round(z.d), Math.round(z.hp), Math.round(z.hpMax), z.def.id, +(z.scale || 1).toFixed(2), z.lane || 0]);
     }
-    try {
-      Coop.conn.send({
-        type: 'snap',
-        t: now,
-        stage: G.stage, map: G.mapIndex,
-        hp: Math.round(G.hp), hpMax: G.hpMax,
-        prog: +G.prog.toFixed(3), level: G.level, kills: G.kills,
-        gold: Math.round(G.gold), sun: Math.round(G.sun),
-        plants: plants, zs: zs,
-        over: !!G.over,
-      });
-    } catch (e) {}
+    const payload = {
+      type: 'snap', t: now,
+      stage: G.stage, map: G.mapIndex, lanes: G.exitCount || 1,
+      hp: Math.round(G.hp), hpMax: G.hpMax,
+      prog: +G.prog.toFixed(3), level: G.level, kills: G.kills,
+      gold: Math.round(G.gold), sun: Math.round(G.sun),
+      wave: G.waveIdx, waveCount: G.waveCount || 1,
+      plants: plants, zs: zs,
+      paused: !!G.choosing, over: !!G.over,
+    };
+    try { Coop.conn.send(payload); } catch (e) { Coop.ok = false; }
   };
 
-  /* ---------------- 队友 ---------------- */
+  /* ================= 队友 ================= */
   Coop.join = async function (code) {
-    if (Coop.role) return;
+    Coop.close();
     code = String(code || '').replace(/\D/g, '');
     if (code.length !== 4) return toast('请输入 4 位房间号');
-    try {
-      await loadPeer();
-    } catch (e) {
-      toast('联机组件不可用');
-      return;
-    }
+    Coop.code = code;
+    try { await loadPeer(); } catch (e) { toast('联机组件不可用'); return; }
     closeMask();
-    toast('正在连接房间 ' + code + ' …');
-    const p = new Peer(undefined, { debug: 0 });
+    Coop.role = 'guest';
+    Coop.retries = 0;
+    setStatus('connecting', '正在连接房间 ' + code + ' …');
+    connectGuest();
+    startGuestWatchdog();
+  };
+
+  function connectGuest() {
+    if (Coop.role !== 'guest') return;
+    if (Coop.peer) { try { Coop.peer.destroy(); } catch (e) {} }
+    const p = new Peer(undefined, peerOpts());
     Coop.peer = p;
+
     p.on('open', () => {
-      const c = p.connect(PREFIX + code, { reliable: false });
+      log('guest peer open');
+      const c = p.connect(PREFIX + Coop.code, { reliable: true });
       Coop.conn = c;
       c.on('open', () => {
-        Coop.role = 'guest';
+        log('guest conn open');
         Coop.ok = true;
+        Coop.retries = 0;
+        Coop.lastRecv = Date.now();
+        setStatus('online', '已连接！点屏幕帮队友打怪');
         closeMask();
-        UI.mode('coop', true, true);     // 以队友身份进入战斗页
-        toast('已连接！点屏幕帮队友打怪');
-        c.send({ type: 'hello' });
+        UI.mode('coop', true, true);
+        try { c.send({ type: 'hello' }); } catch (e) {}
       });
-      c.on('data', (d) => { if (d && d.type === 'snap') Coop.applySnapshot(d); });
-      c.on('close', () => { Coop.ok = false; toast('和房主断开了'); });
+      c.on('data', (d) => {
+        Coop.lastRecv = Date.now();
+        if (!d) return;
+        if (d.type === 'snap') Coop.applySnapshot(d);
+        else if (d.type === 'hb') { try { c.send({ type: 'beat', t: d.t }); } catch (e) {} }
+      });
+      c.on('close', () => { Coop.ok = false; setStatus('lost'); scheduleRetry(); });
+      c.on('error', () => { Coop.ok = false; scheduleRetry(); });
     });
-    p.on('error', () => toast('连不上：检查房间号，或让两台设备连同一个 WiFi'));
-    setTimeout(() => { if (!Coop.ok) toast('还没连上，确认房主那边点了「开始战斗」没'); }, 9000);
-  };
+
+    p.on('error', (e) => {
+      const t = (e && e.type) || '';
+      log('guest error:' + t);
+      if (t === 'peer-unavailable') {
+        setStatus('lost');
+        toast('房间 ' + Coop.code + ' 还没开（让房主点「开始战斗」）');
+        scheduleRetry();
+      } else if (t === 'network' || t === 'server-error' || t === 'disconnected') {
+        scheduleRetry();
+      }
+    });
+    p.on('disconnected', () => { try { p.reconnect(); } catch (e) {} });
+  }
+
+  function scheduleRetry() {
+    if (Coop.role !== 'guest') return;
+    if (Coop.retries >= MAX_RETRY) { setStatus('lost', '连不上，退出重进试试'); return; }
+    Coop.retries++;
+    const wait = [1500, 3000, 5000, 5000, 8000, 8000, 10000, 10000][Coop.retries - 1] || 10000;
+    clearTimeout(Coop.retryTimer);
+    Coop.retryTimer = setTimeout(() => {
+      if (Coop.role !== 'guest' || Coop.ok) return;
+      toast('第 ' + Coop.retries + ' 次重连…');
+      connectGuest();
+    }, wait);
+  }
+
+  function startGuestWatchdog() {
+    clearInterval(Coop.watchdog);
+    Coop.watchdog = setInterval(() => {
+      if (Coop.role !== 'guest') return;
+      if (!Coop.ok) return;
+      const gap = Date.now() - Coop.lastRecv;
+      if (gap > LOST_MS) {
+        Coop.ok = false;
+        setStatus('lost', '和房主失联，正在重连…');
+        scheduleRetry();
+      }
+    }, 1000);
+  }
 
   /* 队友：把快照套到本地世界，只用于渲染 */
   Coop.applySnapshot = function (d) {
     const G = world.G;
-    Coop.lastRecv = Date.now();
     if (G.mapIndex !== d.map) world.setMap(d.map);
     G.stage = d.stage;
     G.hp = d.hp; G.hpMax = d.hpMax;
     G.prog = d.prog; G.level = d.level; G.kills = d.kills;
     G.gold = d.gold; G.sun = d.sun;
+    G.waveIdx = d.wave || 0; G.waveCount = d.waveCount || 1;
     G.over = false;
+    G.choosing = false;
+    G.exitCount = d.lanes || 1;
     const ZS = worldMod.ZS || [];
     const byId = {};
     for (let i = 0; i < ZS.length; i++) byId[ZS[i].id] = ZS[i];
     G.zombies = (d.zs || []).map((a) => {
-      const def = byId[a[4]] || ZS[0] || { id: 'n', name: '僵尸', color: '#8fae7a', scale: 1, gold: 4, dmg: 0, spd: 0 };
+      const def = byId[a[3]] || ZS[0] || { id: 'n', name: '僵尸', color: '#8fae7a', scale: 1, gold: 4, dmg: 0, spd: 0 };
       return {
-        id: a[0], def: def, d: a[1], hp: a[2], hpMax: a[3] || a[2],
+        def: def, d: a[0], hp: a[1], hpMax: a[2] || a[1],
         spd: 0, slow: 0, frozen: 0, stun: 0, alive: true, flash: 0,
-        wob: (a[1] || 0) * 0.05, scale: a[5] || def.scale || 1, skills: [],
+        wob: (a[0] || 0) * 0.05, scale: a[4] || def.scale || 1, skills: [],
+        lane: a[5] || 0,
       };
     });
     for (let i = 0; i < G.slots.length; i++) G.slots[i].plant = null;
@@ -184,19 +303,20 @@
       const def = worldMod.PMAP[p[1]];
       if (!def) return;
       slot.plant = {
-        id: p[1], def: def, star: p[3] || 0, angle: p[2] || 0,
+        id: p[1], def: def, star: p[3] || 0, angle: p[2] || 0, lv: p[4] || 1,
         hp: 1, hpMax: 1, dmgMul: 1, rangeMul: 1, rateMul: 1,
         cd: 0, fire: 0, kick: 0, flash: 0, bob: 0, gemDmg: 0, gemRange: 0, gemRate: 0,
         gemHp: 0, gemPierce: 0, gemSlow: 0, gemChain: 0, gemAoe: 0, gemReflect: 0, reflectDmg: 0,
       };
     });
+    Coop.paused = !!d.paused;
+    // 状态徽标跟着快照走（不依赖渲染循环，切后台也能更新）
+    if (window.CoopUI) CoopUI.status(Coop.paused ? 'paused' : 'online');
   };
 
-  /* 队友点屏幕：发一颗子弹给房主 */
   Coop.fire = function (x, y) {
-    if (Coop.role !== 'guest' || !Coop.ok || !Coop.conn) return;
+    if (Coop.role !== 'guest' || !Coop.ok || !Coop.conn || !Coop.conn.open) return;
     try { Coop.conn.send({ type: 'shot', x: Math.round(x), y: Math.round(y) }); } catch (e) {}
-    // 本地也给一点视觉反馈
     const G = world.G;
     const hx = G.home.x, hy = G.home.y - 70;
     const ang = Math.atan2(y - hy, x - hx);
@@ -208,16 +328,20 @@
   };
 
   Coop.close = function () {
+    clearInterval(Coop.hbTimer);
+    clearInterval(Coop.watchdog);
+    clearTimeout(Coop.retryTimer);
     try { if (Coop.conn) Coop.conn.close(); } catch (e) {}
     try { if (Coop.peer) Coop.peer.destroy(); } catch (e) {}
-    Coop.role = null; Coop.peer = null; Coop.conn = null; Coop.ok = false;
+    Coop.role = null; Coop.peer = null; Coop.conn = null;
+    Coop.ok = false; Coop.status = 'idle'; Coop.paused = false;
   };
 
-  /* ---------------- 弹层 ---------------- */
+  /* ================= 弹层 ================= */
   Coop.openPanel = function () {
     showMask('<div class="st">双人联机</div>' +
       '<div style="text-align:center;color:#c9b48e;font-size:12px;line-height:1.8;margin:8px 0">' +
-      '两个人守同一个基地：房主布阵、队友负责点屏幕补枪<br>同一 WiFi 直接连，跨网也能连</div>' +
+      '两个人守同一个基地：房主布阵、队友点屏幕补枪<br>掉线会自动重连</div>' +
       '<div class="btn green" onclick="Coop.host()">创建房间（我做房主）</div>' +
       '<div class="btn" style="margin-top:8px" onclick="Coop.askJoin()">加入房间（我是队友）</div>' +
       '<div class="btn wood" style="margin-top:8px" onclick="closeMask()">取消</div>');
