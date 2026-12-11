@@ -71,7 +71,8 @@ html,body{height:100%;overflow:hidden;background:#0e0904;color:#f6efdf;font-fami
 .bBottom{position:absolute;left:0;right:0;bottom:120px;z-index:22;padding:0 12px;pointer-events:none}
 .bBottom .lv{font-size:11px;font-weight:900;color:#ffe6a8}.bBottom .expWrap{position:relative;flex:1;height:12px;border-radius:999px;overflow:hidden;background:rgba(8,4,2,.9);border:2px solid #4a3218}
 .bBottom .exp{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#c9ff5a,#5ec22a)}
-.bBottom .hp{font-size:15px;font-weight:900;color:#ff6b7a}
+.bBottom .hp{font-size:15px;font-weight:900;color:#ff6b7a;margin-left:8px}
+.bBottom .expt{font-size:10px;font-weight:900;color:#c9b48e;margin-left:6px;white-space:nowrap}
 .sideBtns{position:absolute;left:8px;bottom:190px;z-index:22;display:flex;flex-direction:column;gap:8px}
 .sideBtn{width:48px;padding:6px 0;border-radius:11px;text-align:center;font-size:9px;font-weight:900;cursor:pointer;background:linear-gradient(180deg,#5c4022,#33200e);border:2px solid #2a1a08;color:#ffe6a8}
 .sideBtn .si{display:block;font-size:15px}.sideBtn.on{background:linear-gradient(180deg,#c08a2a,#7a4f0e);border-color:#ffd24d}
@@ -79,6 +80,7 @@ html,body{height:100%;overflow:hidden;background:#0e0904;color:#f6efdf;font-fami
 #dockHint{display:flex;gap:8px;font-size:11px;font-weight:900;padding:0 3px 5px;color:#b79a6c}
 #dockHint .sun{color:#ffd24d}
 #dockGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.dockEmpty{grid-column:1/-1;text-align:center;font-size:12px;font-weight:800;color:#b79a6c;padding:12px 8px;border:2px dashed rgba(255,214,120,.28);border-radius:12px}
 .pcard{position:relative;border-radius:10px;padding:4px 0;text-align:center;cursor:pointer;overflow:hidden;background:linear-gradient(180deg,#5b3f22,#2a1a0c);border:2px solid rgba(255,215,120,.24)}
 .pcard.sel{border-color:#a6e83f;background:linear-gradient(180deg,#4f7a24,#22400f)}
 .pcard.poor{filter:grayscale(.7) brightness(.6)}
@@ -216,7 +218,7 @@ html,body{height:100%;overflow:hidden;background:#0e0904;color:#f6efdf;font-fami
       <div class="sideBtn" onclick="UI.toggleDamage()"><span class="si">📊</span>伤害</div>
     </div>
     <div class="bBottom"><div class="row"><span class="lv" id="bLv">Lv1</span>
-      <div class="expWrap"><div class="exp" id="bExp"></div></div><span class="hp" id="bHp">5200</span></div></div>
+      <div class="expWrap"><div class="exp" id="bExp"></div></div><span class="expt" id="bExpTxt">0/24</span><span class="hp" id="bHp">5200</span></div></div>
     <div id="dock"><div id="dockHint"><span id="dockTip">点卡片选植物，再点地面种下</span><span class="sun" id="dockSun">☀ 0</span></div><div id="dockGrid"></div></div>
   </div>
 
@@ -300,7 +302,7 @@ html,body{height:100%;overflow:hidden;background:#0e0904;color:#f6efdf;font-fami
   <div class="mask" id="mask"><div class="sheet" id="sheet"></div></div>
   <div class="toast" id="toast"></div>
 </div></div>
-<script src="bundle.js?v=20261211d"></script>
-<script src="app.js?v=20261211d"></script>
+<script src="bundle.js?v=20261211j"></script>
+<script src="app.js?v=20261211j"></script>
 </body>
 </html>

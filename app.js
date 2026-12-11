@@ -20,7 +20,7 @@ function defaultSave() {
     diamonds: 99999999, gold: 8207, keys: 20,
     level: 1, exp: 0,
     stars: {}, plantShards: {}, plantStars: {}, shardUniversal: 0,
-    ownedPlants: { sun: true, pea: true }, plantBoosts: {},
+    ownedPlants: {}, plantBoosts: {},
     pityGacha: 0, pityNormal: 0, pityEpic: 1, freeNormal: true, freeEpic: true,
     heroLevel: 1, heroExp: 0, equips: {}, inventory: [],
     petId: null, petLv: 1, pets: [],
@@ -109,6 +109,11 @@ window.UI = {
   },
   start() { go('stage'); },
   startStage() { startBattle(selectedStage, false); },
+  nextStage() {
+    const nx = Math.min(campaign.MAX_STAGE, world.G.stage + 1);
+    selectedStage = nx;
+    startBattle(nx, false);
+  },
   pause() { paused = !paused; toast(paused ? '已暂停' : '继续'); },
   speed() {
     world.G.speed = world.G.speed === 1 ? 1.5 : world.G.speed === 1.5 ? 2 : 1;
@@ -231,15 +236,17 @@ function refreshStage() {
 /* ============ 开始战斗 ============ */
 function startBattle(stage, endless) {
   syncWorldSave();
-  world.reset();
+  world.reset(stage);            // 直接按目标关卡初始化（刷怪总数/难度按关卡走）
   world.G.stage = stage;
   world.G.speed = 1;
   if (endless) {
     world.G.waveTotal = 999;
+    world.G.oneStage = false;
   } else {
     const st = campaign.stageById(stage);
     world.G.waveTotal = st.waves;
-    world.setMap(st.map);
+    world.setMap(st.map);          // 每两关换一张地图（见 campaign.STAGES）
+    world.G.oneStage = true;       // 单关模式：进度满 100% 自动结算退出
   }
   paused = false;
   // 开局给足阳光，但植物靠三选一获得
@@ -293,6 +300,12 @@ function buildDock() {
     '|sel=' + (G.selected || '') + '|sun=' + Math.floor(G.sun);
   if (sig !== dockSig) {
     dockSig = sig;
+    if (!list.length) {
+      $('dockGrid').innerHTML = '<div class="dockEmpty">击杀僵尸攒积分，升级后三选一解锁植物</div>';
+      $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
+      $('dockTip').textContent = '还没有植物：先升级解锁';
+      return;
+    }
     $('dockGrid').innerHTML = list.map(p => {
       const st = (G.stars && G.stars[p.id]) || 0;
       const cd = G.cds[p.id] || 0;
@@ -303,7 +316,7 @@ function buildDock() {
     }).join('');
   }
   $('dockSun').textContent = '☀ ' + Math.floor(G.sun);
-  $('dockTip').textContent = G.selected ? ('已选「' + worldMod.PMAP[G.selected].name + '」→ 点地面空地种下') : '点卡片选植物，再点地面种下';
+  $('dockTip').textContent = G.selected ? ('已选「' + worldMod.PMAP[G.selected].name + '」→ 点土坑种下') : '点卡片选植物，再点土坑种下';
 }
 /* 事件委托：卡槽每帧可能重建，逐卡绑定会丢点击 */
 $('dockGrid').addEventListener('click', e => {
@@ -325,6 +338,7 @@ function refreshBattleHUD() {
     '<span class="chip">🧟 <b>' + G.kills + '</b></span>';
   $('bLv').textContent = 'Lv' + G.level;
   $('bExp').style.width = Math.min(100, (G.exp / G.expNext) * 100) + '%';
+  $('bExpTxt').textContent = Math.round(G.exp) + '/' + G.expNext;
   $('bHp').textContent = Math.max(0, Math.round(G.hp));
 }
 
@@ -337,7 +351,12 @@ function loop(ts) {
   if (!paused) {
     world.update(dt);
     if (world.G.choosing && !initialChoosing) { showChoose(false); world.G.choosing = false; }
-    if (world.G.over) { world.G.over = false; showOver(); }
+    if (world.G.over) {
+      world.G.over = false;
+      stopLoop();
+      if (mode !== 'endless' && world.G.win) go('stage');   // 进度满 → 自动退出到结算
+      showOver();
+    }
   }
   try { render.draw(ctx, world); } catch (e) { console.error(e); }
   refreshBattleHUD();
@@ -623,33 +642,45 @@ function showChoose(initial) {
 
 function showOver() {
   const G = world.G;
+  const win = !!G.win;
+  let stars = 0, lines = '';
   // 结算：记录关卡、星级、宝石掉落
-  if (mode === 'campaign' && G.hp > 0) {
+  if (mode === 'campaign' && win) {
     const st = campaign.stageById(G.stage);
     const result = {
-      success: G.hp > 0,
-      leaks: G.leaks || 0,
+      success: true,
+      leaks: G.leaked || 0,
       timeSec: G.time,
       kills: G.kills,
       sunUsed: G.sunUsed || 0,
       plantsPlaced: G.plantsPlaced || 0,
     };
     const grade = campaign.grade(result, st);
-    campaign.recordClear(S, G.stage, grade.stars);
+    stars = grade.stars;
+    campaign.recordClear(S, G.stage, stars);
     for (let i = 0; i < 1 + Math.floor(G.stage / 3); i++) {
       const d = gems.rollGemDrop(); gems.grantGem(S, d.gemId, d.lv);
     }
+    lines = '<div style="text-align:center;font-size:26px;color:#ffd24d;letter-spacing:4px;margin:6px 0">' +
+      '★'.repeat(stars) + '☆'.repeat(3 - stars) + '</div>' +
+      grade.checks.map(c => '<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;color:' +
+        (c.ok ? '#a6e83f' : '#8a7a5a') + '"><span>' + c.label + '</span><span>' + (c.ok ? '达成' : '未达成') + '</span></div>').join('');
   }
   S.totalKill = (S.totalKill || 0) + G.kills;
   S.bestStage = Math.max(S.bestStage || 1, G.stage);
   S.gold += G.gold;
   save();
-  const reason = G.hp > 0 ? '通关成功!' : '家被攻破了';
-  showMask('<div class="st">' + reason + '</div>' +
-    '<div style="text-align:center;color:#c9b48e;font-size:13px;line-height:1.9;margin:14px 0">' +
-    '到达第 ' + G.stage + ' 关 · 等级 Lv' + G.level + '<br>击杀 ' + G.kills + ' 只僵尸 · 获得 🪙' + fmt(G.gold) + '</div>' +
-    '<div class="btn green" onclick="closeMask();UI.startStage()">再玩一次</div>' +
-    '<div class="btn wood" onclick="closeMask();UI.go(\'lobby\')">回主界面</div>');
+  const title = win ? ('第 ' + G.stage + ' 关 通关！') : '家被攻破了';
+  const nextId = G.stage + 1;
+  const hasNext = win && nextId <= campaign.MAX_STAGE && campaign.isUnlocked(nextId, S);
+  let btns = '';
+  if (hasNext) btns += '<div class="btn green" onclick="closeMask();UI.nextStage()">下一关 · ' + campaign.stageById(nextId).name + '</div>';
+  btns += '<div class="btn" onclick="closeMask();UI.startStage()">再玩一次</div>' +
+          '<div class="btn wood" onclick="closeMask();UI.go(\'stage\')">回关卡列表</div>';
+  showMask('<div class="st">' + title + '</div>' + lines +
+    '<div style="text-align:center;color:#c9b48e;font-size:13px;line-height:1.9;margin:12px 0">' +
+    '用时 ' + Math.round(G.time) + 's · 等级 Lv' + G.level + '<br>击杀 ' + G.kills + ' 只僵尸 · 漏怪 ' + (G.leaked || 0) + ' · 获得 🪙' + fmt(G.gold) + '</div>' +
+    btns);
 }
 
 /* ============ 战斗输入 ============ */

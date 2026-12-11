@@ -1428,7 +1428,7 @@ const STAGES = [
     goals: { killAll: true },
     threeStar: { noLeak: true, time: 210 } },
 
-  { id: 3,  map: 0, name: '铁桶防线',   waves: 4,  hpMul: 1.30, spdMul: 1.05,
+  { id: 3,  map: 1, name: '铁桶防线',   waves: 4,  hpMul: 1.30, spdMul: 1.05,
     desc: '铁桶僵尸皮厚，建议种仙人掌',
     goals: { killAll: true, killBoss: false },
     threeStar: { noLeak: true, time: 240 } },
@@ -1438,7 +1438,7 @@ const STAGES = [
     goals: { killAll: true },
     threeStar: { noLeak: true, time: 260, sunUsed: 900 } },
 
-  { id: 5,  map: 1, name: '暴走先锋',   waves: 5,  hpMul: 1.60, spdMul: 1.15,
+  { id: 5,  map: 2, name: '暴走先锋',   waves: 5,  hpMul: 1.60, spdMul: 1.15,
     desc: '暴走僵尸速度极快，冰蘑菇控场',
     goals: { killAll: true },
     threeStar: { noLeak: true, time: 280 } },
@@ -1448,7 +1448,7 @@ const STAGES = [
     goals: { killAll: true },
     threeStar: { noLeak: true, time: 300, plants: 8 } },
 
-  { id: 7,  map: 2, name: '巨人压境',   waves: 6,  hpMul: 2.00, spdMul: 1.12,
+  { id: 7,  map: 3, name: '巨人压境',   waves: 6,  hpMul: 2.00, spdMul: 1.12,
     desc: 'BOSS 巨人登场，火龙果灼烧有效',
     goals: { killAll: true, killBoss: true },
     threeStar: { noLeak: true, time: 320 } },
@@ -1458,7 +1458,7 @@ const STAGES = [
     goals: { killAll: true },
     threeStar: { noLeak: true, time: 340 } },
 
-  { id: 9,  map: 3, name: '小丑狂欢',   waves: 7,  hpMul: 2.40, spdMul: 1.18,
+  { id: 9,  map: 0, name: '小丑狂欢',   waves: 7,  hpMul: 2.40, spdMul: 1.18,
     desc: '小丑僵尸高爆发，注意走位',
     goals: { killAll: true },
     threeStar: { noLeak: true, time: 360, plants: 10 } },
@@ -1732,7 +1732,9 @@ function rollChoices(owned, ownedLevels, rnd, mode) {
   const allPids = Object.keys(SKILLS);
   // 开局模式：全部给新植物（帮玩家组建阵容）
   if (mode === 'initial' && locked0(owned).length >= 3) {
-    const lp = locked0(owned).slice();
+    // 开局别给坚果墙（不能攻击，开局没法打）
+    const pool = locked0(owned).filter(p => p !== 'nut');
+    const lp = (pool.length >= 3 ? pool : locked0(owned)).slice();
     const picks = [];
     for (let i = 0; i < 3 && lp.length; i++) {
       const k = Math.floor(R() * lp.length);
@@ -2564,8 +2566,9 @@ const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 
 function stageConfig(stage) {
   return {
-    total: 14 + stage * 6,
-    hpMul: 1 + (stage - 1) * 0.72,
+    total: 12 + stage * 3,
+    hpMul: 1 + (stage - 1) * 0.42,
+    spdMul: 1 + (stage - 1) * 0.03,
     wave: Math.min(12, 3 + Math.floor(stage / 2)),
     interval: Math.max(0.42, 1.15 - stage * 0.05),
   };
@@ -2609,6 +2612,11 @@ function createWorld(opts) {
     toSpawn: 0,
     spawnT: 0,
     spawned: 0,
+    leaked: 0,
+    oneStage: false,
+    win: false,
+    plantsPlaced: 0,
+    sunUsed: 0,
     speed: 1,
     shake: 0,
     selected: null,
@@ -2631,7 +2639,7 @@ function createWorld(opts) {
     petLv: (opts && opts.petLv) || 1,
     buildings: (opts && opts.buildings) || {},
     gems: (opts && opts.gems) || {},
-    ownedPlants: (opts && opts.ownedPlants) || { sun: true, pea: true },
+    ownedPlants: (opts && opts.ownedPlants) || {},
     plantBoosts: (opts && opts.plantBoosts) || {},
     allowAllPlants: !!(opts && opts.allowAllPlants),
     gemSlots: (opts && opts.gemSlots) || {},
@@ -2748,8 +2756,8 @@ function createWorld(opts) {
   function getMaps() { return MAPS_MOD.MAPS; }
 
   /* ---------- 流程 ---------- */
-  function reset() {
-    G.stage = 1;
+  function reset(startStage) {
+    G.stage = startStage || 1;
     G.wave = 1;
     G.waveTotal = 6;
     G.zombies = [];
@@ -2771,11 +2779,16 @@ function createWorld(opts) {
     G.hpMax = 5200;
     G.level = 1;
     G.exp = 0;
-    G.expNext = 20;
+    G.expNext = 24;
     G.kills = 0;
     G.time = 0;
     G.dmgTotal = 0;
     G.prog = 0;
+    G.leaked = 0;
+    G.win = false;
+    G.oneStage = false;
+    G.plantsPlaced = 0;
+    G.sunUsed = 0;
     G.speed = 1;
     G.shake = 0;
     G.selected = null;
@@ -2789,7 +2802,7 @@ function createWorld(opts) {
     G.refreshLeft = 1;
     G.heroFireT = 0;
     initSlots();
-    const cfg = stageConfig(1);
+    const cfg = stageConfig(G.stage);
     G.spawned = 0;
     G.toSpawn = cfg.total;
     G.spawnT = 1.2;
@@ -2806,6 +2819,7 @@ function createWorld(opts) {
     G.wave = G.stage;
     G.waveTotal = cfg.wave;
     G.prog = 0;
+    G.leaked = 0;
     G.zombies = [];
     G.bullets = [];
     if (G.onNextStage) G.onNextStage(G.stage);
@@ -2872,27 +2886,23 @@ function createWorld(opts) {
       if (G.onToast) G.onToast('这里种不了');
       return false;
     }
+    let slot = null;
+    let bd = 46;
     for (let i = 0; i < G.slots.length; i++) {
       const s = G.slots[i];
-      if (s.plant && dist(x, y, s.x, s.dy) < 46) {
-        if (G.onToast) G.onToast('这里已经有植物了');
+      const d = dist(x, y, s.x, s.dy);
+      if (d >= bd) continue;
+      if (s.plant) {
+        if (G.onToast) G.onToast('这个坑已经有植物了');
         return false;
       }
-    }
-    let slot = null;
-    let bd = 56;
-    for (let i = 0; i < G.slots.length; i++) {
-      const s = G.slots[i];
-      if (s.plant) continue;
-      const d = dist(x, y, s.x, s.dy);
-      if (d < bd) {
-        bd = d;
-        slot = s;
-      }
+      bd = d;
+      slot = s;
     }
     if (!slot) {
-      slot = { x: x, y: y, dy: y, i: -1, plant: null, pulse: 0, free: true };
-      G.slots.push(slot);
+      // 地图上只有固定数量的坑，只能种在坑里
+      if (G.onToast) G.onToast('只能种在土坑里');
+      return false;
     }
     doPlant(slot, id);
     G.selected = null;
@@ -2908,6 +2918,8 @@ function createWorld(opts) {
       return false;
     }
     G.sun -= def.cost;
+    G.sunUsed = (G.sunUsed || 0) + def.cost;
+    G.plantsPlaced = (G.plantsPlaced || 0) + 1;
     G.cds[id] = def.cd || 1.2;
     const st = (G.stars && G.stars[id]) || 0;
     const baseHp = def.kind === 'wall' ? 420 : 150;
@@ -2976,7 +2988,7 @@ function createWorld(opts) {
     const z = {
       def: def, id: tid, d: d == null ? 0 : d,
       hp: hp, hpMax: hp,
-      spd: def.spd * rnd(0.94, 1.06) * (mapDiff.spd || 1),
+      spd: def.spd * rnd(0.94, 1.06) * (mapDiff.spd || 1) * (stageConfig(G.stage).spdMul || 1),
       slow: 0, poisonT: 0, poison: 0, stun: 0,
       alive: true,
       flash: 0,
@@ -3074,7 +3086,7 @@ function createWorld(opts) {
     }
     G.gold += Math.round(z.def.gold * (1 + heroBonus().gold));
     G.sun += z.def.boss ? 60 : 5;
-    G.exp += (z.def.boss ? 8 : 1) + (G.stage > 3 ? 1 : 0);
+    G.exp += z.def.boss ? 14 : (z.def.hp >= 150 ? 6 : 4);
     burstAtZ(z, z.def.boss ? 40 : 12);
     if (G.exp >= G.expNext) levelUp();
   }
@@ -3121,7 +3133,7 @@ function createWorld(opts) {
   function levelUp() {
     G.level++;
     G.exp = 0;
-    G.expNext = Math.round(G.expNext * 1.35 + 6);
+    G.expNext = Math.round(G.expNext * 1.35 + 4);
     openChoose();
   }
 
@@ -3352,6 +3364,9 @@ function createWorld(opts) {
         let cur = target;
         const used = [target];
         let power = dmg;
+        // 第一道电弧：植物 → 首个目标（只有一个敌人时也要有闪电特效）
+        G.beams.push({ x1: sx, y1: sy, x2: tpos.x, y2: tpos.y, t: 0, life: 0.16, color: '#ffe14d', w: 5, zigzag: true });
+        G.sparks.push({ x: tpos.x, y: tpos.y, r: 7, t: 0, life: 0.16, color: '#ffe14d' });
         damageZombie(cur, power, {});
         const maxChain = 5 + (tw.gemChain || 0);
         for (let ci = 1; ci < maxChain; ci++) {
@@ -3610,15 +3625,27 @@ function createWorld(opts) {
       if (z.flash > 0) z.flash -= dt;
       if (z.frozen > 0) z.frozen -= dt;
 
-      /* 坚果墙反伤：僵尸碰到血厚的植物会被弹伤 */
+      /* 坚果墙反伤：僵尸撞上硬壳被反弹，并溅出火花 */
       for (let sq = 0; sq < G.slots.length; sq++) {
         const sw = G.slots[sq];
         if (!sw.plant || sw.plant.def.skill !== 'reflect') continue;
         const pzw = pathPoint(z.d);
-        if (dist(pzw.x, pzw.y, sw.x, sw.dy) < 46) {
-          const reflect = sw.plant.def.reflectDmg || 0;
-          if (reflect > 0) damageZombie(z, reflect * dt, {});
+        if (dist(pzw.x, pzw.y, sw.x, sw.dy) < 78) {
+          const reflect = sw.plant.reflectDmg || sw.plant.def.reflectDmg || 0;
+          if (reflect > 0) {
+            damageZombie(z, reflect * dt, {});
+            sw.plant.flash = 0.12;
+            if (!sw.plant._sparkT || sw.plant._sparkT <= 0) {
+              sw.plant._sparkT = 0.32;
+              G.sparks.push({ x: pzw.x, y: pzw.y, r: 6, t: 0, life: 0.18, color: '#ffe08a' });
+              G.rings.push({ x: sw.x, y: sw.dy - 10, r: 8, max: 26, life: 0.22, t: 0, color: '#c98b4a', alive: true });
+            }
+          }
         }
+      }
+      for (let sq2 = 0; sq2 < G.slots.length; sq2++) {
+        const sp2 = G.slots[sq2].plant;
+        if (sp2 && sp2._sparkT > 0) sp2._sparkT -= dt;
       }
       if (z.stun > 0) {
         z.stun -= dt;
@@ -3663,6 +3690,7 @@ function createWorld(opts) {
       z.wob += dt * 6;
       if (z.d >= G.path.total - 6) {
         z.alive = false;
+        G.leaked++;
         G.hp -= z.def.dmg;
         G.shake = 10;
         if (G.hp <= 0) {
@@ -3676,10 +3704,20 @@ function createWorld(opts) {
       return x.alive;
     });
 
-    /* 进度 */
+    /* 进度：击杀 + 漏怪 占总数的比例，满 100% 即本关结束 */
     const cfg = stageConfig(G.stage);
-    G.prog = clamp((cfg.total - G.toSpawn) / Math.max(1, cfg.total), 0, 1);
-    if (G.toSpawn <= 0 && G.zombies.length === 0) nextStage();
+    G.prog = clamp((G.kills + G.leaked) / Math.max(1, cfg.total), 0, 1);
+    if (G.toSpawn <= 0 && G.zombies.length === 0) {
+      G.prog = 1;
+      if (G.oneStage) {
+        // 单关模式（闯关）：进度满 100% 自动结算退出
+        G.over = true;
+        G.win = true;
+        if (G.onGameOver) G.onGameOver('关卡完成', snapshot());
+        return;
+      }
+      nextStage();
+    }
 
     /* 特效 */
     for (let pi = 0; pi < G.parts.length; pi++) {
