@@ -2653,7 +2653,7 @@ const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 function stageConfig(stage) {
   return {
     // 一关的怪量：足够把玩家推到 15 级以上（每次升级三选一）
-    total: 150 + stage * 25,
+    total: 150 + stage * 12,
     hpMul: 1.2 + (stage - 1) * 0.05,
     spdMul: 1.10 + (stage - 1) * 0.05,
     wave: Math.min(16, 4 + Math.floor(stage / 2)),
@@ -2682,8 +2682,9 @@ function buildWavePlan(total, stage) {
 
 /** 升到下一级需要的积分（刻意为「一关 15+ 次天赋」设计） */
 function expNeed(level) {
-  // 一关 90~180 只怪，约每 6~9 只怪升一级 → 整关 15~20 次天赋
-  return 5 + Math.floor(level / 5);
+  // 阶梯式：1~5 级升得快，之后每级需求线性拉高（每级多要 1.35 分）
+  // 一整关约 175+ 只怪，整关 12~16 次天赋，越往后越难升
+  return Math.round(14 + 3.2 * (level - 1));
 }
 
 /** 游戏世界：纯逻辑，update(dt) 推进一帧 */
@@ -3260,7 +3261,7 @@ function createWorld(opts) {
     // 同关内随时间变硬：最后刷的怪约 3 倍血
     const cfg = stageConfig(G.stage);
     const ratio = clamp(G.spawned / Math.max(1, cfg.total), 0, 1);
-    const ramp = 1 + 5 * Math.pow(ratio, 1.6);
+    const ramp = 1 + 3.6 * Math.pow(ratio, 1.5);
     z.hp *= ramp; z.hpMax *= ramp;
     G.spawned++;
     DIFFMOD.applyDifficulty(z, DIFFMOD.diffFor(G.stage), G.stage);

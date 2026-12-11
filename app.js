@@ -62,6 +62,7 @@ let rafId = null;
 let initialChoosing = false;   // 开局三选一进行中（避免被主循环当成升级弹窗）
 let coopGuest = false;         // 双人模式队友端：只渲染房主快照，不跑本地模拟
 let towerSel = null;           // 正在查看的塔位（升级/出售面板）
+let choiceOpen = false;        // 三选一弹层是否已打开（防止每帧重复弹）
 let canvas = $('gameCv');
 let ctx = canvas.getContext('2d');
 let scale = 1;
@@ -340,6 +341,7 @@ function startBattle(stage, endless) {
     world.G.choices = worldMod.getOwned ? world.G.choices : world.G.choices;
     // 直接生成选项
     world.G.choices = window.MOD.rogue.rollChoices(world.G.ownedPlants, world.G.plantBoosts, Math.random, 'initial');
+    choiceOpen = true;
     showChoose(true);
   }, 80);
   toast(endless
@@ -469,7 +471,11 @@ function loop(ts) {
   lastTs = ts;
   if (!paused && !coopGuest) {
     world.update(dt);
-    if (world.G.choosing && !initialChoosing) { showChoose(false); world.G.choosing = false; }
+    // 升级选天赋：战斗暂停（world.update 开头判断 choosing 就 return），选完才继续
+    if (world.G.choosing && !initialChoosing && !choiceOpen) {
+      choiceOpen = true;
+      showChoose(false);
+    }
     if (world.G.over) {
       world.G.over = false;
       stopLoop();
@@ -712,8 +718,12 @@ function showMask(html) {
   $('sheet').innerHTML = html;
   $('mask').classList.add('on');
 }
-function closeMask() { $('mask').classList.remove('on'); }
-$('mask').onclick = e => { if (e.target === $('mask')) closeMask(); };
+function closeMask() { stopChooseTimer(); $('mask').classList.remove('on'); }
+$('mask').onclick = e => {
+  if (e.target !== $('mask')) return;
+  if (world.G.choosing) return;      // 三选一必须做出选择，点背景不关闭
+  closeMask();
+};
 
 function showGachaResult(results) {
   const PL = worldMod.PMAP;
@@ -731,6 +741,11 @@ function showGachaResult(results) {
     '<div class="btn green" onclick="closeMask()">确 定</div>');
 }
 
+let chooseTimer = null;
+function stopChooseTimer() {
+  if (chooseTimer) { clearInterval(chooseTimer); chooseTimer = null; }
+}
+
 function showChoose(initial) {
   const choices = world.G.choices || [];
   const html = choices.map((a, i) =>
@@ -746,9 +761,11 @@ function showChoose(initial) {
     '<div style="text-align:center;color:#c9b48e;font-size:12px;margin:8px 0">' +
     (initial ? '选一株植物开始战斗' : '选一个新植物或强化已有植物') + '</div>' +
     '<div class="resultGrid">' + html + '</div>' +
-    (canRR ? '<div class="btn wood" style="margin-top:6px" onclick="UI.reroll()">🔄 刷新天赋（本关剩 ' + world.G.refreshLeft + ' 次）</div>' : ''));
+    (canRR ? '<div class="btn wood" style="margin-top:6px" onclick="UI.reroll()">🔄 刷新天赋（本关剩 ' + world.G.refreshLeft + ' 次）</div>' : '') +
+    (initial ? '' : '<div style="text-align:center;font-size:11px;color:#a6e83f;margin-top:8px">⏸ 战斗已暂停 · 想多久都行，选完继续</div>'));
   document.querySelectorAll('#sheet [data-idx]').forEach(c => {
     c.onclick = () => {
+      stopChooseTimer();
       initialChoosing = false;
       const a = choices[+c.dataset.idx];
       if (a) {
@@ -763,6 +780,7 @@ function showChoose(initial) {
         buildDock(); refreshBattleHUD();
         toast(a.type === 'unlock' ? ('解锁 ' + a.name + '：点土坑种下') : ('强化 ' + a.title + ' ' + a.name));
       }
+      choiceOpen = false;
       closeMask();
     };
   });
