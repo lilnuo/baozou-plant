@@ -354,7 +354,7 @@ function refreshStage() {
 function startBattle(stage, endless) {
   syncWorldSave();
   // 本关出口数：1 → 2 → 3 循环（第 1 关单口教学，后面逐步加压）
-  const exitVariant = (stage - 1) % 2;      // 单口 / 双口交替
+  const exitVariant = (stage - 1) % 4;      // 单路 / 双路 / 三路 / 交叉 轮换
   world.reset(stage, exitVariant);   // 按目标关卡 + 出口形态初始化
   world.G.stage = stage;
   world.G.speed = 1;

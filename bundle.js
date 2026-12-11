@@ -336,6 +336,24 @@ const PATHS_B = [
    { x: 210, y: 640 }, { x: 280, y: 780 }],
 ];
 
+
+/* 分叉后再汇合：两条路在中段交叉，绕两个大弯 */
+const PATHS_C = [
+  [{ x: 120, y: -60 }, { x: 120, y: 180 }, { x: 400, y: 260 }, { x: 400, y: 470 },
+   { x: 140, y: 540 }, { x: 140, y: 700 }, { x: 280, y: 780 }],
+  [{ x: 420, y: -60 }, { x: 420, y: 200 }, { x: 150, y: 300 }, { x: 150, y: 500 },
+   { x: 410, y: 580 }, { x: 410, y: 720 }, { x: 280, y: 780 }],
+];
+/* 三段折返 + 三出口，最长的一条绕半场 */
+const PATHS_D = [
+  [{ x: 60, y: -60 }, { x: 60, y: 220 }, { x: 250, y: 300 }, { x: 480, y: 380 },
+   { x: 480, y: 620 }, { x: 240, y: 690 }, { x: 280, y: 780 }],
+  [{ x: 275, y: -60 }, { x: 275, y: 160 }, { x: 430, y: 240 }, { x: 200, y: 360 },
+   { x: 200, y: 600 }, { x: 380, y: 660 }, { x: 280, y: 780 }],
+  [{ x: 490, y: -60 }, { x: 490, y: 200 }, { x: 330, y: 280 }, { x: 90, y: 380 },
+   { x: 90, y: 640 }, { x: 250, y: 700 }, { x: 280, y: 780 }],
+];
+
 const MAPS = [
   {
     id: 'mushroom',
@@ -452,7 +470,7 @@ function slotsForLanes(lanes, want) {
     const c = cand[i];
     let ok = true;
     for (let j = 0; j < out.length; j++) {
-      if (Math.hypot(out[j].x - c.x, out[j].y - c.y) < 86) { ok = false; break; }
+      if (Math.hypot(out[j].x - c.x, out[j].y - c.y) < 76) { ok = false; break; }
     }
     if (ok) out.push({ x: c.x, y: c.y, pulse: 0, free: false, i: out.length });
   }
@@ -464,25 +482,26 @@ const SINGLE = {
 };
 MAPS.forEach(m => {
   const one = SINGLE[m.id] || m.path;
-  // 只启用「1 个出口 / 2 个出口」两种形态：
-  // 三出口在塔位数不变的情况下会直接凑不出覆盖，实测必死，先关掉
+  // 四套路线形态轮换：单路 → 双路 → 三路 → 分叉交叉
   m.pathVariants = [
     [one],
     (m.paths && m.paths.length >= 2) ? m.paths.slice(0, 2) : [one, PATHS_A[1]],
+    PATHS_D,
+    PATHS_C,
   ];
 });
 
 MAPS.forEach(m => {
   const lanes = (m.paths && m.paths.length) ? m.paths : [m.path];
-  const want = lanes.length === 1 ? 8 : (lanes.length === 2 ? 12 : 15);
+  const want = lanes.length === 1 ? 14 : (lanes.length === 2 ? 20 : 26);
   // 每条车道各自出坑位，保证每个入口附近都有塔位
-  const per = Math.ceil(want / lanes.length) + 1;
+  const per = Math.ceil(want / lanes.length) + 2;
   const merged = [];
   lanes.forEach(lp => {
     slotsForLanes([lp], per).forEach(sl => {
       let ok = true;
       for (let i = 0; i < merged.length; i++) {
-        if (Math.hypot(merged[i].x - sl.x, merged[i].y - sl.y) < 70) { ok = false; break; }
+        if (Math.hypot(merged[i].x - sl.x, merged[i].y - sl.y) < 56) { ok = false; break; }
       }
       if (ok) merged.push(sl);
     });
@@ -2881,7 +2900,7 @@ function createWorld(opts) {
 
   function initSlots() {
     const lanes = laneSources();
-    const want = lanes.length === 1 ? 9 : (lanes.length === 2 ? 12 : 15);
+    const want = lanes.length === 1 ? 14 : (lanes.length === 2 ? 20 : 26);
     const gen = (MAPS_MOD.slotsForLanes ? MAPS_MOD.slotsForLanes(lanes, want) : []);
     const list = gen.length ? gen : (currentMap().slots || []);
     G.slots = [];
