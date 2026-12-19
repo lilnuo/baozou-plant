@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>暴走植物园 · v2</title>
+  <link rel="stylesheet" href="/src/styles/tokens.css" />
+  <link rel="stylesheet" href="/src/styles/app.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header id="topbar" class="topbar"></header>
+    <main id="viewport" class="viewport"></main>
+    <nav id="tabbar" class="tabbar"></nav>
+  </div>
+  <div id="modal-root" class="modal-root" hidden></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <!-- Preserved 12-module pure gameplay kernel served from repo root bundle.js -->
+  <script src="/engine/bundle.js"></script>
+  <!-- Rebuilt modular ES UI shell -->
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+:root {
+  /* Core Palette: Botanical Tactical Dark */
+  --bg-canvas: #0b1411;
+  --bg-surface: #111f1a;
+  --bg-elevated: #172a23;
+  --bg-glass: rgba(17, 31, 26, 0.84);
+  --border-subtle: rgba(164, 214, 184, 0.14);
+  --border-strong: rgba(164, 214, 184, 0.28);
+
+  /* Brand & Accent */
+  --accent-emerald: #34d399;
+  --accent-emerald-deep: #059669;
+  --accent-gold: #fbbf24;
+  --accent-gold-deep: #d97706;
+  --accent-sky: #38bdf8;
+  --accent-rose: #fb7185;
+
+  /* Rarity Tokens */
+  --rarity-common: #94a3b8;
+  --rarity-rare: #38bdf8;
+  --rarity-epic: #c084fc;
+  --rarity-legend: #fbbf24;
+
+  /* Typography */
+  --text-primary: #ecfdf5;
+  --text-secondary: #a7c4b5;
+  --text-muted: #6b8a7a;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Geometry & Motion */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.32);
+  --shadow-glow: 0 0 24px rgba(52, 211, 153, 0.22);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
